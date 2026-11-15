@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Labeleur</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=block" rel="stylesheet">
+<style>
+:root {
+  --ink: #15181c; --ink-2: #4b535d; --ink-3: #7c858f;
+  --desk: #e2e5e9; --paper: #fff; --accent: #1f47d6; --accent-deep: #1534a8; --red: #d0202e;
+  --e: cubic-bezier(.2,.8,.2,1); --x: cubic-bezier(.6,0,.9,.4);
+}
+* { box-sizing: border-box; }
+body { margin:0; width:1920px; height:1080px; overflow:hidden; position:relative; background: var(--ink); font-family: 'IBM Plex Sans', sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+.beat { position:absolute; inset:0; visibility:hidden; overflow:hidden; }
+.beat > * { position:absolute; }
+.dark { background: var(--ink); color: #fff; }
+.blue { background: var(--accent); color: #fff; }
+.desk { background: var(--desk); }
+.a { animation-delay: calc(var(--s) + var(--d, 0s)); animation-fill-mode: both; animation-timing-function: var(--e); }
+
+/* entrances */
+@keyframes up    { from { opacity:0; transform: translateY(70px); } to { opacity:1; transform:none; } }
+@keyframes land  { from { opacity:0; transform: scale(1.35); filter: blur(10px); } to { opacity:1; transform:none; filter:none; } }
+@keyframes fade  { from { opacity:0; } to { opacity:1; } }
+@keyframes wipe  { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes strike{ from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes pop   { 0% { opacity:0; transform: translateY(40px) scale(.92); } 100% { opacity:1; transform:none; } }
+@keyframes flash { 0%,100% { opacity:1; } }
+@keyframes out   { to { opacity:0; transform: translateY(-30px); } }
+
+.mono { font-family: 'IBM Plex Mono', monospace; font-weight:500; letter-spacing: .02em; }
+.huge { font-weight:700; letter-spacing:-.045em; line-height:.92; }
+
+/* editorial frame */
+#frame { position:absolute; inset:0; pointer-events:none; z-index:50; font-family:'IBM Plex Mono', monospace; font-size:17px; letter-spacing:.06em; text-transform:uppercase; }
+#frame span { position:absolute; opacity:.7; }
+#frame .tl { left:56px; top:44px; } #frame .tr { right:56px; top:44px; }
+#frame .bl { left:56px; bottom:40px; } #frame .br { right:56px; bottom:40px; }
+#bar { position:absolute; left:0; bottom:0; height:4px; background: currentColor; opacity:.5; }
+
+/* 1 hook */
+#b1 .l1 { left:150px; top:300px; font-size:150px; animation-name:up; animation-duration:.7s; }
+#b1 .l2 { left:150px; top:500px; font-size:150px; animation-name:up; animation-duration:.7s; --d:.35s; }
+#b1 .strike { left:150px; top:590px; width:760px; height:16px; background: var(--red); transform-origin:left; animation-name:strike; animation-duration:.55s; --d:1.5s; }
+#b1 .box { left:120px; top:478px; width:820px; height:190px; border:4px dashed rgba(255,255,255,.4); border-radius:6px; animation-name:fade; animation-duration:.4s; --d:.6s; }
+#b1 .box i { position:absolute; width:18px; height:18px; background:#fff; border-radius:2px; }
+
+/* 2 kinds */
+#b2 .lead { left:150px; top:260px; font-size:64px; font-weight:500; color: rgba(255,255,255,.65); animation-name:up; animation-duration:.6s; letter-spacing:-.02em; }
+#b2 .w { left:150px; top:380px; font-size:220px; opacity:0; animation-name:flash; animation-timing-function:steps(1); animation-fill-mode:none; }
+#b2 .w.last { animation-fill-mode:forwards; }
+#b2 .rail { left:150px; top:820px; display:flex; gap:14px; }
+#b2 .rail b { font: 500 22px 'IBM Plex Mono', monospace; padding:10px 16px; border:2px solid rgba(255,255,255,.25); border-radius:6px; color: rgba(255,255,255,.55); animation-name:fade; animation-duration:.3s; }
+
+/* 3 name */
+#b3 .name { left:0; right:0; top:330px; text-align:center; font-size:250px; animation-name:land; animation-duration:.9s; }
+#b3 .tag { left:0; right:0; top:640px; text-align:center; font-size:66px; font-weight:500; letter-spacing:-.025em; animation-name:up; animation-duration:.7s; --d:.75s; }
+#b3 .tag em { font-style:normal; border-bottom: 6px solid #fff; }
+#b3 .kick { left:0; right:0; top:240px; text-align:center; font-size:22px; letter-spacing:.14em; text-transform:uppercase; opacity:.8; animation-name:fade; animation-duration:.5s; --d:.4s; }
+
+/* window */
+.stage3d { inset:0; perspective:2400px; }
+.win { position:absolute; border-radius:14px; overflow:hidden; background:#fff; box-shadow: 0 50px 120px -30px rgba(10,15,40,.55), 0 0 0 1px rgba(20,24,28,.1); }
+.win .tb { height:40px; background:#f7f8f9; border-bottom:1px solid #dadee3; display:flex; align-items:center; gap:9px; padding-left:18px; }
+.win .tb i { width:13px; height:13px; border-radius:50%; background:#c4cad1; }
+.win .vp { position:absolute; left:0; right:0; top:40px; bottom:0; overflow:hidden; }
+.win .vp img { position:absolute; left:0; top:0; width:100%; transform-origin: 0 0; }
+
+/* 4 app */
+#b4 .head { left:120px; top:90px; font-size:84px; animation-name:up; animation-duration:.6s; z-index:3; }
+#b4 .win { left:340px; top:230px; width:1240px; height:784px; animation: tilt 1.3s var(--e) both; animation-delay: var(--s); }
+@keyframes tilt { from { transform: translateY(160px) rotateX(22deg) rotateY(-20deg) rotateZ(3deg) scale(.85); opacity:0; } 40% { opacity:1; } to { transform:none; } }
+#b4 .cam { animation: push 1.6s cubic-bezier(.5,0,.2,1) both; animation-delay: calc(var(--s) + 1.6s); }
+#b4 .spot { position:absolute; border:4px solid var(--accent); border-radius:8px; box-shadow: 0 0 0 9999px rgba(21,24,28,.45); animation-name:fade; animation-duration:.4s; --d:2.9s; }
+
+/* 5 address */
+#b5 .head { left:150px; top:120px; font-size:96px; animation-name:up; animation-duration:.6s; }
+#b5 .lab { left:150px; top:330px; width:1100px; border-radius:10px; box-shadow: 0 30px 70px -20px rgba(20,24,28,.35); animation-name:pop; animation-duration:.8s; --d:.25s; }
+#b5 .note { left:1330px; font-size:34px; font-weight:600; letter-spacing:-.01em; animation-name:up; animation-duration:.5s; width:460px; }
+#b5 .note small { display:block; font: 500 19px 'IBM Plex Mono', monospace; color: var(--ink-3); letter-spacing:.04em; text-transform:uppercase; margin-bottom:6px; }
+#b5 .n1 { top:330px; --d:.9s; } #b5 .n2 { top:470px; --d:1.3s; } #b5 .n3 { top:610px; --d:1.7s; }
+#b5 .fix { left:150px; top:760px; font-size:30px; color: var(--ink-2); animation-name:up; animation-duration:.5s; --d:2.2s; }
+
+/* 6 grid */
+#b6 .head { left:150px; top:90px; font-size:96px; color:#fff; animation-name:up; animation-duration:.6s; }
+#b6 .card { border-radius:10px; box-shadow: 0 30px 70px -20px rgba(0,0,0,.5); animation-name:pop; animation-duration:.7s; }
+#b6 .cap { font: 500 20px 'IBM Plex Mono', monospace; letter-spacing:.06em; text-transform:uppercase; color: rgba(255,255,255,.7); animation-name:fade; animation-duration:.4s; }
+
+/* 7 dots */
+#b7 .zoom { left:0; top:0; width:1920px; height:1080px; overflow:hidden; }
+#b7 .zoom img { position:absolute; image-rendering: pixelated; transform-origin: 0 0; animation: dotzoom 3.75s cubic-bezier(.45,0,.15,1) both; animation-delay: var(--s); }
+@keyframes dotzoom { from { transform: translate(-1px,0) scale(1); } 70%,to { transform: translate(-1750px,-950px) scale(5.4); } }
+#b7 .shade { inset:0; background: linear-gradient(90deg, rgba(21,24,28,.92) 0%, rgba(21,24,28,.75) 42%, rgba(21,24,28,0) 70%); animation-name:fade; animation-duration:.6s; --d:1.4s; }
+#b7 .head { left:150px; top:380px; font-size:104px; color:#fff; animation-name:up; animation-duration:.6s; --d:1.6s; }
+#b7 .sub { left:150px; top:620px; font-size:30px; color: rgba(255,255,255,.75); animation-name:up; animation-duration:.5s; --d:2.1s; }
+
+/* 8 type */
+#b8 .head { left:150px; top:120px; font-size:96px; animation-name:up; animation-duration:.6s; }
+#b8 .lab { left:150px; top:300px; width:620px; border-radius:10px; box-shadow: 0 30px 70px -20px rgba(20,24,28,.35); animation-name:pop; animation-duration:.8s; --d:.2s; }
+#b8 .bad { left:880px; top:330px; width:560px; font-size:76px; font-weight:700; line-height:1.02; letter-spacing:-.03em; color: var(--ink-3); animation-name:fade; animation-duration:.4s; --d:.8s; }
+#b8 .bad s { text-decoration:none; }
+#b8 .x { left:860px; top:470px; width:600px; height:12px; background: var(--red); transform: rotate(-12deg) scaleX(0); transform-origin:left; animation: xs .4s var(--e) both; animation-delay: calc(var(--s) + 1.5s); }
+@keyframes xs { to { transform: rotate(-12deg) scaleX(1); } }
+#b8 .note { left:880px; top:690px; font-size:32px; color: var(--ink-2); width:880px; animation-name:up; animation-duration:.5s; --d:1.9s; }
+
+/* 9 end */
+#b9 .name { left:0; right:0; top:330px; text-align:center; font-size:200px; animation-name:land; animation-duration:.9s; }
+#b9 .tag { left:0; right:0; top:590px; text-align:center; font-size:56px; font-weight:500; letter-spacing:-.025em; animation-name:up; animation-duration:.7s; --d:.5s; }
+#b9 .cta { left:0; right:0; top:760px; text-align:center; animation-name:up; animation-duration:.6s; --d:1s; }
+#b9 .cta b { display:inline-block; font: 500 26px 'IBM Plex Mono', monospace; letter-spacing:.06em; text-transform:uppercase; padding:16px 30px; border:2px solid rgba(255,255,255,.55); border-radius:8px; }
+</style>
+</head>
+<body>
+
+<!-- 1 · hook -->
+<section class="beat dark" id="b1" data-from="0" data-to="3.98">
+  <div class="box a"><i style="left:-11px;top:-11px"></i><i style="right:-11px;top:-11px"></i><i style="left:-11px;bottom:-11px"></i><i style="right:-11px;bottom:-11px"></i></div>
+  <div class="huge l1 a">Stop drawing</div>
+  <div class="huge l2 a">text boxes.</div>
+  <div class="strike a"></div>
+</section>
+
+<!-- 2 · say what it is -->
+<section class="beat dark" id="b2" data-from="3.98" data-to="7.73">
+  <div class="lead a">Say what the label is.</div>
+  <div class="rail"></div>
+</section>
+
+<!-- 3 · name -->
+<section class="beat blue" id="b3" data-from="7.73" data-to="11.48">
+  <div class="kick mono a">Label designer for Brother QL printers</div>
+  <div class="huge name a">Labeleur</div>
+  <div class="tag a">Labels that <em>know</em> what they are printing.</div>
+</section>
+
+<!-- 4 · point it at a record (real app) -->
+<section class="beat desk" id="b4" data-from="11.48" data-to="15.23">
+  <div class="huge head a">Point it at a record.</div>
+  <div class="stage3d">
+    <div class="win"><div class="tb"><i></i><i></i><i></i></div>
+      <div class="vp"><div class="cam" style="position:absolute;inset:0;transform-origin:0 0"><img src="assets/app-dots.png" alt=""></div><div class="spot a"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · address knows the post -->
+<section class="beat desk" id="b5" data-from="15.23" data-to="18.98">
+  <div class="huge head a">It knows the post.</div>
+  <img class="lab a" src="assets/label-address.png" alt="">
+  <div class="note n1 a"><small>Line order</small>DIN 5008, Royal Mail, USPS</div>
+  <div class="note n2 a"><small>Postcodes</small>Format and casing for 20 countries</div>
+  <div class="note n3 a"><small>Return address</small>Country in English</div>
+  <div class="fix a">Paste an address block. Labeleur sorts the lines.</div>
+</section>
+
+<!-- 6 · every kind its own rules -->
+<section class="beat blue" id="b6" data-from="18.98" data-to="22.73">
+  <div class="huge head a">Every kind, its own rules.</div>
+</section>
+
+<!-- 7 · print dots -->
+<section class="beat dark" id="b7" data-from="22.73" data-to="26.48">
+  <div class="zoom"><img src="assets/dots-address.png" alt="" style="left:0;top:230px;width:1920px"></div>
+  <div class="shade a"></div>
+  <div class="huge head a">Every dot,<br>before it prints.</div>
+  <div class="sub mono a">The 1-bit, 300 dpi raster the head will burn.</div>
+</section>
+
+<!-- 8 · typesetting -->
+<section class="beat desk" id="b8" data-from="26.48" data-to="30.23">
+  <div class="huge head a">Set, not typed.</div>
+  <img class="lab a" src="assets/label-sign.png" alt="">
+  <div class="bad a">Vorsicht, zer-<br>brech-<br>lich</div>
+  <div class="x"></div>
+  <div class="note a">Line breaks scored like a book: fewer lines, no stray hyphens, type as large as it fits.</div>
+</section>
+
+<!-- 9 · end card -->
+<section class="beat blue" id="b9" data-from="30.23" data-to="99">
+  <div class="huge name a">Labeleur</div>
+  <div class="tag a">Labels that know what they are printing.</div>
+  <div class="cta a"><b>Address · Asset · Shelf · Case · Food · Sign</b></div>
+</section>
+
+<div id="frame"><span class="tl">Labeleur</span><span class="tr" id="beatno">01 / 09</span><span class="bl">Brother QL · 300 dpi</span><span class="br" id="tc">00:00</span><div id="bar"></div></div>
+
+<script>
+// Music: Minimal Ambiance Technology, 128 BPM, first downbeat 0.23 s into the track; MUSIC_AT = 0 (same numbers in mix.sh).
+const BPM = 128, MUSIC_AT = 0, DOWNBEAT = 0.23, DURATION = 33.5;
+const bar = n => MUSIC_AT + DOWNBEAT + n * 4 * 60 / BPM;
+const beats = [...document.querySelectorAll('.beat')];
+// beats start ~0.14 s before their downbeat
+beats.forEach((b, i) => { const s = i === 0 ? 0 : +b.dataset.from - 0.14; b.dataset.start = s; b.style.setProperty('--s', s + 's'); });
+
+// 2 · kind words, one per half bar
+const KINDS = ['Address', 'Asset tag', 'Shelf', 'Road case', 'Food date', 'Sign'];
+const b2 = document.getElementById('b2'), rail = b2.querySelector('.rail'), half = 2 * 60 / BPM;
+KINDS.forEach((k, i) => {
+  const w = document.createElement('div');
+  w.className = 'huge w a' + (i === KINDS.length - 1 ? ' last' : '');
+  w.textContent = k + '.';
+  w.style.setProperty('--d', (0.5 + i * half) + 's');
+  w.style.animationDuration = half + 's';
+  b2.appendChild(w);
+  const t = document.createElement('b');
+  t.className = 'a'; t.textContent = k; t.style.setProperty('--d', (0.5 + i * half) + 's');
+  rail.appendChild(t);
+});
+
+// 6 · label grid (real renders from the app)
+const b6 = document.getElementById('b6');
+[['label-food', 'Food date · use-by from shelf life', 150, 300, 600],
+ ['label-asset', 'Asset tag · QR to the record', 820, 300, 600],
+ ['label-case', 'Case contents · columns that fit', 1490, 300, 330],
+ ['label-storage', 'Storage · Code 128 where it scans', 150, 700, 840]].forEach(([src, cap, x, y, w], i) => {
+  const img = document.createElement('img');
+  img.src = 'assets/' + src + '.png'; img.className = 'card a';
+  Object.assign(img.style, { left: x + 'px', top: y + 'px', width: w + 'px' });
+  img.style.setProperty('--d', (0.35 + i * 0.28) + 's');
+  b6.appendChild(img);
+  const c = document.createElement('div');
+  c.className = 'cap a'; c.textContent = cap;
+  Object.assign(c.style, { left: x + 'px', top: (y - 40) + 'px' });
+  c.style.setProperty('--d', (0.5 + i * 0.28) + 's');
+  b6.appendChild(c);
+});
+
+// 4 · camera push onto the label in the real screenshot (label centre measured on the 1600×960 capture)
+const vpW = 1240, vpH = 744, S = 2.0;
+const F = { x: 0.496 * vpW, y: 0.50 * vpH };
+const P = { x: vpW / 2, y: vpH / 2 };
+const style = document.createElement('style');
+style.textContent = `@keyframes push { from { transform:none } to { transform: translate(${P.x - F.x * S}px, ${P.y - F.y * S}px) scale(${S}) } }`;
+document.head.appendChild(style);
+const spot = document.querySelector('#b4 .spot');
+const sw = 0.445 * vpW * S, sh = 0.26 * vpH * S;
+Object.assign(spot.style, { left: (P.x - sw / 2) + 'px', top: (P.y - sh / 2) + 'px', width: sw + 'px', height: sh + 'px' });
+
+const beatno = document.getElementById('beatno'), tc = document.getElementById('tc'), barEl = document.getElementById('bar'), frame = document.getElementById('frame');
+const DARKTEXT = { b4: 1, b5: 1, b8: 1 };
+function loop(t) {
+  const s = t / 1000;
+  let cur = 0;
+  beats.forEach((b, i) => { if (s >= +b.dataset.start) cur = i; });
+  beats.forEach((b, i) => { b.style.visibility = i === cur ? 'visible' : 'hidden'; });
+  beatno.textContent = String(cur + 1).padStart(2, '0') + ' / 09';
+  tc.textContent = '00:' + String(Math.floor(s)).padStart(2, '0');
+  barEl.style.width = (Math.min(1, s / DURATION) * 1920) + 'px';
+  frame.style.color = DARKTEXT[beats[cur].id] ? '#15181c' : '#fff';
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
