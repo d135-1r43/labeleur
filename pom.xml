@@ -25,7 +25,6 @@
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <quarkus.platform.version>4.0.1</quarkus.platform.version>
         <pdfbox.version>3.0.8</pdfbox.version>
-        <quarkus-mcp.version>2.1.0</quarkus-mcp.version>
         <release-plugin.version>3.3.1</release-plugin.version>
         <skipITs>true</skipITs>
         <surefire-plugin.version>3.6.1</surefire-plugin.version>
@@ -36,6 +35,13 @@
             <dependency>
                 <groupId>${quarkus.platform.group-id}</groupId>
                 <artifactId>${quarkus.platform.artifact-id}</artifactId>
+                <version>${quarkus.platform.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>${quarkus.platform.group-id}</groupId>
+                <artifactId>quarkus-mcp-server-bom</artifactId>
                 <version>${quarkus.platform.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
@@ -95,7 +101,6 @@
         <dependency>
             <groupId>io.quarkiverse.mcp</groupId>
             <artifactId>quarkus-mcp-server-http</artifactId>
-            <version>${quarkus-mcp.version}</version>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -116,7 +121,6 @@
         <dependency>
             <groupId>io.quarkiverse.mcp</groupId>
             <artifactId>quarkus-mcp-server-test</artifactId>
-            <version>${quarkus-mcp.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

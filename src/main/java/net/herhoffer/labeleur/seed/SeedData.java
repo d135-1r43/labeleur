@@ -6,10 +6,10 @@ import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.enterprise.context.ApplicationScoped;
 import net.herhoffer.labeleur.records.RecordCollection;
 import net.herhoffer.labeleur.records.RecordEntity;
+import tools.jackson.databind.ObjectMapper;
 
 /** The sample organisation's data, from {@code src/main/resources/seed}. */
 @ApplicationScoped

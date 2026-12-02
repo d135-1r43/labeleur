@@ -2,7 +2,6 @@ package net.herhoffer.labeleur.records;
 
 import java.util.List;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.DELETE;
@@ -13,6 +12,7 @@ import jakarta.ws.rs.Path;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.jboss.resteasy.reactive.RestPath;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Contacts, inventory, locations, recipes and signs, under one shape of API.

@@ -3,8 +3,6 @@ package net.herhoffer.labeleur.records;
 import java.time.Instant;
 import java.util.List;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.transaction.Transactional;
 import jakarta.validation.ConstraintViolationException;
@@ -12,6 +10,8 @@ import jakarta.validation.Validator;
 import jakarta.ws.rs.NotFoundException;
 import net.herhoffer.labeleur.account.CurrentUser;
 import net.herhoffer.labeleur.seed.SeedData;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @ApplicationScoped
 public class RecordService
