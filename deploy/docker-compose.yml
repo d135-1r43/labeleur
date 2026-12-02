@@ -5,7 +5,7 @@
 # KEYCLOAK_URL at the public addresses.
 services:
   db:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_USER: labeleur
       POSTGRES_PASSWORD: ${DB_PASSWORD}
