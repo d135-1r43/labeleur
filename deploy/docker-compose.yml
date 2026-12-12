@@ -5,13 +5,13 @@
 # KEYCLOAK_URL at the public addresses.
 services:
   db:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_USER: labeleur
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: labeleur
     volumes:
-      # PostgreSQL 18 keeps its data in a versioned directory below this one.
+      # PostgreSQL 18+ keeps its data in a versioned directory below this one.
       - db:/var/lib/postgresql
       - ./initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
