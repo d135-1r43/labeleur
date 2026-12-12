@@ -110,40 +110,50 @@ function LabelSetup({ preferredLength }: { preferredLength?: number }) {
   );
 }
 
-/** A sheet in portrait or landscape, with an upright letter: how the label will be read. */
-function OrientationGlyph({ landscape }: { landscape: boolean }) {
-  const [w, h] = landscape ? [22, 15] : [15, 20];
+/**
+ * The label as it leaves the printer: the slot at the bottom, the tape coming
+ * out towards the reader, its first printed edge furthest away. The tape is the
+ * same either way; only the text turns on it.
+ */
+function FeedGlyph({ along, across, readAlong }: { along: number; across: number; readAlong: boolean }) {
+  const tapeW = 18;
+  const tapeH = Math.round(Math.min(40, Math.max(12, (tapeW * along) / across)));
+  const slotY = 50;
+  const x = 32 - tapeW / 2;
+  const y = slotY - tapeH;
+  const cx = 32;
+  const cy = y + tapeH / 2;
   return (
-    <svg className="orientation-glyph" width="24" height="22" viewBox="0 0 24 22" aria-hidden>
-      <rect x={12 - w / 2 + 0.5} y={11 - h / 2 + 0.5} width={w - 1} height={h - 1} rx="2" fill="var(--paper)" stroke="currentColor" strokeWidth="1.2" />
-      <text x="12" y="11" dy="0.36em" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor">
-        A
+    <svg className="feed-glyph" width="88" height="82" viewBox="0 0 64 60" aria-hidden>
+      {/* Printer front with its exit slot. */}
+      <rect className="printer" x="10" y={slotY} width="44" height="9" rx="2.5" />
+      {/* The label on the tape, coming out of the slot. */}
+      <rect className="tape" x={x} y={y} width={tapeW} height={tapeH + 1.5} rx="0.5" />
+      <line className="cut" x1={x - 2.5} y1={y} x2={x + tapeW + 2.5} y2={y} />
+      <line className="slot" x1={x - 3} y1={slotY + 0.75} x2={x + tapeW + 3} y2={slotY + 0.75} />
+      <text x={cx} y={cy} dy="0.36em" textAnchor="middle" transform={readAlong ? `rotate(90 ${cx} ${cy})` : undefined}>
+        Ab
       </text>
     </svg>
   );
 }
 
-/** Which way the text reads on the label, shown as the two shapes the label can take. */
+/** Which way the text runs on the tape, shown as the label coming out of the printer. */
 function Orientation({ media, lengthMm, readAlong, onChange }: { media: (typeof MEDIA)[number]; lengthMm: number; readAlong: boolean; onChange: (readAlong: boolean) => void }) {
   const along = media.shape === 'continuous' ? lengthMm : media.lengthMm!;
   const across = media.widthMm;
-  const option = (ra: boolean) => {
-    const w = ra ? along : across;
-    const h = ra ? across : along;
-    return {
-      value: String(ra) as 'true' | 'false',
-      label: (
-        <span className="orientation-option" title={`Text runs ${ra ? 'along' : 'across'} the tape`}>
-          <OrientationGlyph landscape={w > h} /> {w > h ? 'Landscape' : 'Portrait'}
-        </span>
-      ),
-    };
-  };
   return (
     // A group of buttons, so not a <label> like Field: a click between them must not press the first.
     <div className="field">
-      <span>Orientation</span>
-      <Segmented block label="Orientation" value={String(readAlong) as 'true' | 'false'} options={[option(false), option(true)]} onChange={(v) => onChange(v === 'true')} />
+      <span>Text direction</span>
+      <div className="feed-choice" role="group" aria-label="Text direction">
+        {[false, true].map((ra) => (
+          <button key={String(ra)} type="button" aria-pressed={readAlong === ra} onClick={() => onChange(ra)}>
+            <FeedGlyph along={along} across={across} readAlong={ra} />
+            <span>{ra ? 'Along the tape' : 'Across the tape'}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

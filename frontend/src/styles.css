@@ -2380,16 +2380,66 @@ textarea.input.contents-list {
   font-weight: 500;
 }
 
-.orientation-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* Text direction: two pictures of the label coming out of the printer. */
+.feed-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
-.orientation-glyph {
-  flex: none;
+.feed-choice button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 6px 7px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink-2);
+  font-weight: 500;
+  cursor: pointer;
 }
 
-.orientation-glyph text {
+.feed-choice button:hover {
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+
+.feed-choice button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--ink);
+}
+
+.feed-glyph .printer {
+  fill: var(--ink-3);
+}
+
+.feed-choice button[aria-pressed='true'] .feed-glyph .printer {
+  fill: var(--ink-2);
+}
+
+.feed-glyph .slot {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.feed-glyph .tape {
+  fill: var(--paper);
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+
+.feed-glyph .cut {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 2 1.5;
+}
+
+.feed-glyph text {
   font-family: var(--ui);
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--ink);
 }
