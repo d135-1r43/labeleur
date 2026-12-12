@@ -105,12 +105,46 @@ function LabelSetup({ preferredLength }: { preferredLength?: number }) {
           )}
         </Field>
       )}
-      {canRotate && (
-        <button className="btn small" style={{ justifySelf: 'start' }} onClick={() => patchKind({ readAlong: !ks.readAlong })}>
-          <Icon.rotate /> Rotate · text runs {ks.readAlong ? 'along' : 'across'} the tape
-        </button>
-      )}
+      {canRotate && <Orientation media={media} lengthMm={ks.lengthMm} readAlong={ks.readAlong} onChange={(readAlong) => patchKind({ readAlong })} />}
     </Section>
+  );
+}
+
+/** A sheet in portrait or landscape, with an upright letter: how the label will be read. */
+function OrientationGlyph({ landscape }: { landscape: boolean }) {
+  const [w, h] = landscape ? [22, 15] : [15, 20];
+  return (
+    <svg className="orientation-glyph" width="24" height="22" viewBox="0 0 24 22" aria-hidden>
+      <rect x={12 - w / 2 + 0.5} y={11 - h / 2 + 0.5} width={w - 1} height={h - 1} rx="2" fill="var(--paper)" stroke="currentColor" strokeWidth="1.2" />
+      <text x="12" y="11" dy="0.36em" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor">
+        A
+      </text>
+    </svg>
+  );
+}
+
+/** Which way the text reads on the label, shown as the two shapes the label can take. */
+function Orientation({ media, lengthMm, readAlong, onChange }: { media: (typeof MEDIA)[number]; lengthMm: number; readAlong: boolean; onChange: (readAlong: boolean) => void }) {
+  const along = media.shape === 'continuous' ? lengthMm : media.lengthMm!;
+  const across = media.widthMm;
+  const option = (ra: boolean) => {
+    const w = ra ? along : across;
+    const h = ra ? across : along;
+    return {
+      value: String(ra) as 'true' | 'false',
+      label: (
+        <span className="orientation-option" title={`Text runs ${ra ? 'along' : 'across'} the tape`}>
+          <OrientationGlyph landscape={w > h} /> {w > h ? 'Landscape' : 'Portrait'}
+        </span>
+      ),
+    };
+  };
+  return (
+    // A group of buttons, so not a <label> like Field: a click between them must not press the first.
+    <div className="field">
+      <span>Orientation</span>
+      <Segmented block label="Orientation" value={String(readAlong) as 'true' | 'false'} options={[option(false), option(true)]} onChange={(v) => onChange(v === 'true')} />
+    </div>
   );
 }
 

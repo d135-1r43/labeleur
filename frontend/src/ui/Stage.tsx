@@ -132,6 +132,61 @@ function Guides({ frame, scale }: { frame: Frame; scale: number }) {
   );
 }
 
+/* ───────── ruler ───────── */
+
+const RULER = 18;
+
+type Side = 'top' | 'bottom' | 'left' | 'right';
+
+/**
+ * Millimetre ticks along one side of the label, from 0 at its edge to its full
+ * physical size. `side` is where the ruler sits; its ticks face the label.
+ */
+function Ruler({ mm, scale, side, style }: { mm: number; scale: number; side: Side; style?: React.CSSProperties }) {
+  const len = mm * scale;
+  const vertical = side === 'left' || side === 'right';
+  const minor = scale >= 4 ? 1 : scale >= 1.2 ? 5 : 10;
+  const labelEvery = [10, 20, 50, 100].find((n) => n * scale >= 34) ?? 100;
+  const end = fmtMm(mm);
+  // Keep numbers clear of the size written at the end.
+  const endRoom = end.length * 6 + 12;
+  // a: distance along the label; d: distance out from the edge that faces it.
+  const pt = (a: number, d: number): [number, number] =>
+    side === 'bottom' ? [a, d] : side === 'top' ? [a, RULER - d] : side === 'right' ? [d, a] : [RULER - d, a];
+  // Where the numbers sit, clear of the longest ticks. Vertical numbers read downwards.
+  const textAt = (a: number): [number, number] =>
+    side === 'bottom' ? [a, 16] : side === 'top' ? [a, 8] : side === 'right' ? [9, a] : [1.5, a];
+  const tick = (a: number, size: number, cls?: string) => {
+    const [x1, y1] = pt(a, 0);
+    const [x2, y2] = pt(a, size);
+    return <line key={a} className={cls} x1={x1} y1={y1} x2={x2} y2={y2} />;
+  };
+  const label = (a: number, text: string, anchor: 'middle' | 'end', cls?: string) => {
+    const [x, y] = textAt(a);
+    return (
+      <text key={`t${a}`} className={cls} x={x} y={y} textAnchor={anchor} transform={vertical ? `rotate(90 ${x} ${y})` : undefined}>
+        {text}
+      </text>
+    );
+  };
+  const marks = [];
+  for (let n = 0; n <= mm + 1e-6; n += minor) {
+    const at = Math.min(n * scale, len - 0.5);
+    marks.push(tick(Math.max(0.5, at), n % 10 === 0 ? 7 : n % 5 === 0 ? 5 : 3));
+    if (n > 0 && n % labelEvery === 0 && (mm - n) * scale >= endRoom) marks.push(label(n * scale, String(n), 'middle'));
+  }
+  const [bx1, by1] = pt(0, 0.5);
+  const [bx2, by2] = pt(len, 0.5);
+  return (
+    <svg className={`ruler ${side}`} width={vertical ? RULER : len} height={vertical ? len : RULER} style={style} role="img" aria-label={end}>
+      <line x1={vertical ? bx1 : 0} y1={vertical ? 0 : by1} x2={vertical ? bx2 : len} y2={vertical ? len : by2} />
+      {marks}
+      {tick(len - 0.5, 9, 'end')}
+      {label(len, end, 'end', 'end')}
+    </svg>
+  );
+}
+
 /* ───────── loupe ───────── */
 
 const LOUPE = 196;
@@ -320,9 +375,10 @@ export function Stage({ items, activeIndex }: { items: BatchItem[]; activeIndex:
           </div>
         ) : (
           <div className={`roll${vertical ? ' vertical' : ''}`}>
+            {frame && (vertical ? <Ruler mm={frame.physW} scale={scale} side="top" style={{ marginBottom: linerPad + 10 }} /> : <Ruler mm={frame.physH} scale={scale} side="left" style={{ marginRight: linerPad + 10 }} />)}
             <div className={`liner${continuous ? ' continuous' : ''}`} style={{ gap, padding: vertical ? `${gap}px ${linerPad}px` : `${linerPad}px ${gap}px` }}>
               {items.slice(0, 40).map((item, i) => (
-                <div key={item.id} ref={i === activeIndex ? activeRef : undefined}>
+                <div key={item.id} ref={i === activeIndex ? activeRef : undefined} style={{ position: 'relative' }}>
                   <LabelView
                     item={item}
                     scale={scale}
@@ -334,6 +390,12 @@ export function Stage({ items, activeIndex }: { items: BatchItem[]; activeIndex:
                     onSelect={() => setActive(item.id)}
                     onHover={loupe ? (h, raster) => setHover(h && raster ? { h, raster } : null) : undefined}
                   />
+                  {i === activeIndex &&
+                    (vertical ? (
+                      <Ruler mm={item.composed.frame.physH} scale={scale} side="right" style={{ position: 'absolute', left: item.composed.frame.physW * scale + linerPad + 10, top: 0 }} />
+                    ) : (
+                      <Ruler mm={item.composed.frame.physW} scale={scale} side="bottom" style={{ position: 'absolute', top: item.composed.frame.physH * scale + linerPad + 10, left: 0 }} />
+                    ))}
                 </div>
               ))}
             </div>

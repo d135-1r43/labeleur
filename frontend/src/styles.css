@@ -2351,3 +2351,45 @@ textarea.input.contents-list {
   flex: 1;
   min-width: 0;
 }
+
+/* Millimetre rulers beside the selected label: quiet, out of the way of the badge. */
+.ruler {
+  flex: none;
+  overflow: visible;
+  pointer-events: none;
+  stroke: var(--ink-3);
+  stroke-opacity: 0.55;
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.ruler text {
+  stroke: none;
+  fill: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ruler .end {
+  stroke-opacity: 0.9;
+}
+
+.ruler text.end {
+  fill: var(--ink-2);
+  font-weight: 500;
+}
+
+.orientation-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.orientation-glyph {
+  flex: none;
+}
+
+.orientation-glyph text {
+  font-family: var(--ui);
+}
