@@ -1806,7 +1806,8 @@ dialog.prefs::backdrop {
   color: var(--ink);
 }
 
-.assistant-card .command {
+.assistant-card .command,
+.api-keys-card .command {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1816,13 +1817,15 @@ dialog.prefs::backdrop {
   border-radius: 6px;
 }
 
-.assistant-card .command code {
+.assistant-card .command code,
+.api-keys-card .command code {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.assistant-card .command .btn {
+.assistant-card .command .btn,
+.api-keys-card .command .btn {
   flex: none;
 }
 
@@ -2442,4 +2445,14 @@ textarea.input.contents-list {
   font-size: 10px;
   font-weight: 700;
   fill: var(--ink);
+}
+
+
+/* A key just made: shown once, above the list. */
+.api-keys-card .fresh-key {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--ink-2);
 }

@@ -6,7 +6,7 @@ import { kindById } from '../kinds';
 import type { KindId } from '../kinds/types';
 import { compose } from '../state/compose';
 import { useStore } from '../state/store';
-import { accountApi, membersApi, type Invitation, type Member } from '../api/http';
+import { accountApi, apiKeysApi, membersApi, type ApiKey, type Invitation, type Member } from '../api/http';
 import { countryName, SUPPORTED_COUNTRIES } from '../kinds/address/address';
 import { toDots } from '../engine/bitmap';
 import { Field, TextInput } from './controls';
@@ -368,6 +368,114 @@ function AssistantCard() {
   );
 }
 
+/** Personal API keys, for services and scripts that work with Labeleur as you. */
+function ApiKeysCard() {
+  const [keys, setKeys] = useState<ApiKey[] | null>(null);
+  const [name, setName] = useState('');
+  const [fresh, setFresh] = useState<ApiKey | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () => apiKeysApi.all().then(setKeys, (e: Error) => setError(e.message));
+  useEffect(() => void load(), []);
+
+  const create = (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return;
+    setBusy(true);
+    setError(null);
+    apiKeysApi
+      .create(n)
+      .then((k) => {
+        setName('');
+        setFresh(k);
+        return load();
+      })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(false));
+  };
+  const revoke = (k: ApiKey) => {
+    setBusy(true);
+    setError(null);
+    apiKeysApi
+      .revoke(k.id)
+      .then(() => {
+        if (fresh?.id === k.id) setFresh(null);
+        return load();
+      })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setBusy(false));
+  };
+  const copy = (key: string) =>
+    navigator.clipboard.writeText(key).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  const used = (k: ApiKey) => (k.lastUsedAt ? `last used ${new Date(k.lastUsedAt).toLocaleString()}` : 'never used');
+
+  return (
+    <article className="sender-card api-keys-card">
+      <div className="content">
+        <div className="head">
+          <span className="name">API keys</span>
+          <small>For services and scripts that work with your records: they call the API or the MCP server as you.</small>
+        </div>
+        {fresh?.key && (
+          <div className="fresh-key" role="status">
+            <span>Copy the key for “{fresh.name}” now. It is not shown again.</span>
+            <div className="command">
+              <code className="num">{fresh.key}</code>
+              <button className="btn ghost small" onClick={() => void copy(fresh.key!)} aria-live="polite">
+                {copied ? (
+                  <>
+                    <Icon.check /> Copied
+                  </>
+                ) : (
+                  'Copy'
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+        {keys && keys.length > 0 && (
+          <ul className="people" aria-label="API keys">
+            {keys.map((k) => (
+              <li key={k.id}>
+                <span className="who">
+                  <b>{k.name}</b>
+                  <small>
+                    <span className="num">{k.prefix}…</span> · made {new Date(k.createdAt).toLocaleDateString()} · {used(k)}
+                  </small>
+                </span>
+                <button className="btn ghost small danger" disabled={busy} onClick={() => revoke(k)}>
+                  Revoke
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="invite-form" onSubmit={create}>
+          <input className="input" maxLength={80} required placeholder="What is it for? e.g. oc2 bridge" aria-label="Name of the new key" value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="btn small primary" type="submit" disabled={busy || !name.trim()}>
+            Make key
+          </button>
+        </form>
+        <p className="explain">
+          {error ? (
+            <span className="bad">{error}</span>
+          ) : (
+            <>
+              Send it as <span className="num">Authorization: Bearer lbl_…</span> to <span className="num">{window.location.origin}/api</span> or <span className="num">/mcp</span>. A key sees what you see; revoke it when it is no longer needed.
+            </>
+          )}
+        </p>
+      </div>
+    </article>
+  );
+}
+
 function EntityCard({ entity, lastOn }: { entity: EntityDef; lastOn: boolean }) {
   const prefs = useStore((s) => s.entities[entity.id]);
   const setEntity = useStore((s) => s.setEntity);
@@ -479,6 +587,7 @@ export function Preferences() {
           <SenderCard />
           <PeopleCard />
           <AssistantCard />
+          <ApiKeysCard />
           <div className="intro">
             <h3>Label types</h3>
             <p>Switch on the labels you print. Each one prints from its own list of records, which Labeleur keeps a copy of. Where those records are really maintained, in your CRM or inventory, is the leading system. Every record links back to it.</p>

@@ -103,6 +103,7 @@ Quarkus with Hibernate ORM and Panache in the repository pattern: one `PanacheRe
 | `POST /api/records/{collection}/reset` | restore the samples |
 | `GET`, `PUT /api/settings/entities[/{id}]` | on/off and leading system per entity |
 | `GET`, `POST /api/settings/tape-presets`, `DELETE …/{id}` | cut length (25–300 mm) and direction presets for continuous tape; keeping one twice returns the first |
+| `GET`, `POST /api/settings/api-keys`, `DELETE …/{id}` | the signed-in person's API keys; a new key is shown once, in the answer that makes it. Only a browser session manages keys |
 | `GET /api/me` | the signed-in user; sets up their sample data on first call. Signed out: 499 to `fetch()`, which shows the landing page |
 | `GET`, `PUT /api/organisation` | the user's sender: return address and owner line |
 | `GET`, `PUT`, `DELETE /api/organisation/logo` | the logo on case labels and asset tags: PNG, JPEG, GIF, WebP or SVG, up to 2 MB |
@@ -133,6 +134,8 @@ claude mcp add --transport http --client-id labeleur-mcp --callback-port 33418 l
 ```
 
 Then `/mcp` in Claude Code → `labeleur` → Authenticate. For a deployment, use its URL. The realm export creates `labeleur-mcp` only when Keycloak imports the realm for the first time; on an existing realm, add the client by hand as in `keycloak/realm/labeleur-realm.json` (public, standard flow, PKCE S256, those redirect URIs, and an audience mapper adding `labeleur-mcp` to the access token).
+
+**API keys.** Services and scripts sign in with a personal key instead: **Preferences → API keys → Make key**, then send it as `Authorization: Bearer lbl_…` to `/api` or `/mcp`. A request with a key acts as the person who made it, on their (or their organisation's) records. Only the key's SHA-256 is stored; revoking it takes effect on the next request. `ApiKeyAuthentication` handles `lbl_` bearer tokens ahead of OIDC and leaves everything else to it, so a wrong key gets a plain `401`, never a redirect to Keycloak. The oc2 example module `tools/labeleur-bridge` uses one.
 
 Guides: [Quarkus MCP Server](https://docs.quarkiverse.io/quarkus-mcp-server/dev/), [OIDC bearer tokens](https://quarkus.io/guides/security-oidc-bearer-token-authentication), [OIDC multi-tenancy](https://quarkus.io/guides/security-openid-connect-multitenancy).
 

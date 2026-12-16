@@ -143,6 +143,22 @@ export const tapePresetsApi = {
   remove: (id: string) => call<void>('DELETE', `/settings/tape-presets/${encodeURIComponent(id)}`),
 };
 
+/** A personal API key; `key` is there only in the answer that made it. */
+export interface ApiKey {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt?: string;
+  key?: string;
+}
+
+export const apiKeysApi = {
+  all: () => call<ApiKey[]>('GET', '/settings/api-keys'),
+  create: (name: string) => call<ApiKey>('POST', '/settings/api-keys', { name }),
+  revoke: (id: string) => call<void>('DELETE', `/settings/api-keys/${encodeURIComponent(id)}`),
+};
+
 export const httpApi: LabeleurApi = {
   organisation: () => call('GET', '/organisation'),
   printers: () => call('GET', '/printers'),
