@@ -177,8 +177,11 @@ jobs:
           } > notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
 
-      ## Portainer pulls the release (LABELEUR_VERSION is the major version) and redeploys the stack.
-      - name: Redeploy on Portainer
+      ## Coolify pulls the new images and restarts the stack. 200 = deployment accepted.
+      - name: Trigger Coolify deployment
         env:
-          PORTAINER_WEBHOOK_URL: ${{ secrets.PORTAINER_WEBHOOK_URL }}
-        run: curl -fsS -X POST "$PORTAINER_WEBHOOK_URL"
+          WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          curl --fail-with-body -sS -X POST --max-time 60 --retry 3 --retry-delay 15 \
+            -H "Authorization: Bearer ${TOKEN}" "$WEBHOOK_URL"
