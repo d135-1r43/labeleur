@@ -106,6 +106,7 @@ export const LEGAL: Record<LegalPageId, Record<LegalLang, LegalText>> = {
           title: 'Rechtsgrundlage und Speicherdauer',
           text: [
             `Rechtsgrundlage für die Daten Ihres Kontos ist Art. 6 Abs. 1 lit. b DSGVO. Sie bleiben gespeichert, bis Sie sie löschen oder Ihr Konto gelöscht wird. Datensätze, Markenidentitäten und API-Schlüssel löschen Sie selbst in der App. Druckaufträge lassen sich dort nicht einzeln löschen. Um sie oder Ihr Konto mit allen Daten löschen zu lassen, schreiben Sie an ${MAIL}.`,
+            'Gelöschte Daten können noch bis zu 10 Tage in Sicherungskopien enthalten sein, die ebenfalls bei Hetzner liegen.',
           ],
         },
         {
@@ -185,6 +186,7 @@ export const LEGAL: Record<LegalPageId, Record<LegalLang, LegalText>> = {
           title: 'Legal basis and storage period',
           text: [
             `The legal basis for your account’s data is Art. 6 (1) (b) GDPR. It is kept until you delete it or your account is deleted. You can delete records, brand identities and API keys yourself in the app. Print jobs cannot be deleted one by one there. To have them, or your account with all its data, deleted, write to ${MAIL}.`,
+            'Deleted data may remain in backup copies, which are also kept at Hetzner, for up to 10 days.',
           ],
         },
         {
