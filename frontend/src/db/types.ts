@@ -6,6 +6,8 @@ export interface DbRecord {
   /** The record in its leading system (CRM, inventory, ERP …). Empty when it exists only in Labeleur. */
   uri?: string;
   updatedAt?: string;
+  /** The brand identity its label prints as. The server gives a record without one the default. */
+  brandId?: string;
 }
 
 export interface Contact extends DbRecord, Address {

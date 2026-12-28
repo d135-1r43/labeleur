@@ -14,6 +14,8 @@ import io.quarkiverse.mcp.server.ToolArg;
 import io.quarkiverse.mcp.server.ToolCallException;
 import io.quarkus.vertx.http.runtime.CurrentVertxRequest;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.ws.rs.WebApplicationException;
+import net.herhoffer.labeleur.ValidationErrors.Problem;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -80,7 +82,7 @@ public class RecordTools
 		return saved(collection, existing(collection, id));
 	}
 
-	@Tool(name = "save_record", description = "Create a record, or change fields of an existing one: fields left out keep their value. Returns the record and the link that opens it on its label in Labeleur, where it can be printed. See list_collections for the fields.")
+	@Tool(name = "save_record", description = "Create a record, or change fields of an existing one: fields left out keep their value. Returns the record and the link that opens it on its label in Labeleur, where it can be printed. See list_collections for the fields. Any record also takes brandId, the brand identity its label prints as (see list_brands); a new record without one gets the default.")
 	Saved saveRecord(@ToolArg(description = "signs, boxes, contacts, inventory, locations or recipes") String collection, @ToolArg(description = "The record to change; leave out to create a new one") Optional<String> id, @ToolArg(description = "The fields to set, e.g. {\"title\": \"Kitchen\", \"subtitle\": \"Staff only\"}") Map<String, Object> fields)
 	{
 		known(collection);
@@ -98,6 +100,10 @@ public class RecordTools
 				.map(v -> v.getPropertyPath() + " " + v.getMessage())
 				.sorted()
 				.collect(Collectors.joining("; ")));
+		}
+		catch (WebApplicationException e)
+		{
+			throw new ToolCallException(e.getResponse().getEntity() instanceof Problem p ? p.message() : e.getMessage());
 		}
 		catch (IllegalArgumentException e)
 		{

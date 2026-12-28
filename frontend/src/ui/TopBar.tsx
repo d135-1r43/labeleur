@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { Printer } from '../api/types';
 import { mediaById } from '../engine/media';
-import { useKindState, useStore } from '../state/store';
+import { brandOf, useKindState, useStore } from '../state/store';
 import { Segmented, relativeTime, useDismiss } from './controls';
 import { Icon, Mark } from './icons';
 
@@ -157,7 +157,7 @@ function UserMenu() {
 export function TopBar() {
   const locale = useStore((s) => s.locale);
   const set = useStore((s) => s.set);
-  const org = useStore((s) => s.org);
+  const org = useStore((s) => brandOf(s.brands));
   return (
     <header className="topbar">
       <div className="brand">

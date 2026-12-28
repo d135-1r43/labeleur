@@ -1,0 +1,12 @@
+[
+  {
+    "id": "band",
+    "name": "Kellerlicht",
+    "company": "Kellerlicht",
+    "street": "Dachauer Straße",
+    "houseNumber": "112",
+    "postalCode": "80636",
+    "city": "München",
+    "country": "DE"
+  }
+]

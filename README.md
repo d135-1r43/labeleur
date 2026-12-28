@@ -22,7 +22,7 @@ To try the registration allowlist in dev, start with `LABELEUR_REGISTRATION_ALLO
 
 ```
 pom.xml                    Quarkus (REST, Hibernate ORM with Panache, Flyway, Quinoa)
-src/main/java/…            backend: account, records, settings, printing, seed
+src/main/java/…            backend: account, brand, records, settings, printing, seed
 src/main/resources/
   application.properties
   db/migration/            Flyway schema
@@ -68,9 +68,9 @@ The engine in `src/engine` works in printer dots, not CSS pixels.
 
 Signed out, `/` is a one-page introduction with sample labels set by the real engine, and links to `/login` and `/register`. Those two paths, the API and record links (`/r/…`) need a session, so opening them signed out goes to Keycloak; `/register` opens its registration form directly (`prompt=create`, added by `RegistrationRedirect`). Back from Keycloak, the app replaces the path with `/`.
 
-Keycloak signs people in (OIDC code flow with PKCE; the app holds the session). Every user has their own records, settings, sender address and print jobs, keyed by their OIDC subject. A new user starts with the sample organisation's data and can restore it per entity later.
+Keycloak signs people in (OIDC code flow with PKCE; the app holds the session). Every user has their own records, settings, brand identities and print jobs, keyed by their OIDC subject. A new user starts with the sample organisation's data, with a sample band as a second brand identity on the road cases, and can restore it per entity later.
 
-**Organisations.** Records, settings, sender, presets and print jobs are keyed by an account, not a person. Someone who registers works alone on their own account (keyed by their OIDC subject). Inviting someone (Preferences → People) turns that account into an organisation: everyone in it works on the same data and, for now, may do everything, including inviting and removing others. The founder (whose account it was) stays in. A `membership` row maps a member to the founder's subject; `CurrentUser.ownerId()` resolves it, so the rest of the backend is unaware.
+**Organisations.** Records, settings, brand identities, presets and print jobs are keyed by an account, not a person. Someone who registers works alone on their own account (keyed by their OIDC subject). Inviting someone (Preferences → People) turns that account into an organisation: everyone in it works on the same data and, for now, may do everything, including inviting and removing others. The founder (whose account it was) stays in. A `membership` row maps a member to the founder's subject; `CurrentUser.ownerId()` resolves it, so the rest of the backend is unaware.
 
 - **Invitations** go out by email (`quarkus-mailer`, the same SMTP settings as Keycloak; Mailpit in dev) and can also be copied as a link. They last 14 days; inviting the same address again sends a fresh link.
 - **Joining**: signed out, `/invite/{token}` opens Keycloak's registration form. Only the invited address can accept, and only from an account that has no data of its own yet. The invite page never sets one up, so the invitee doesn't get one just by looking. Existing accounts can't join for now.
@@ -85,7 +85,9 @@ Keycloak signs people in (OIDC code flow with PKCE; the app holds the session). 
 
 Labeleur keeps its own database of the records it prints: contacts, inventory, locations, cases, recipes and signs, one PostgreSQL table each. Everything is edited in Labeleur, but the organisation's CRM, inventory or ERP stays the source of truth: every record carries a `uri` to its original there. The record panel shows the link, opens it, and offers to link by asset tag or bin code when the leading system addresses records that way. Asset QR codes encode that link, or a link back to Labeleur: `/r/{collection}/{id}` opens that record after sign-in.
 
-In **Preferences** (cog, top right) the sender card holds your address and logo. Each label type is a card with a live preview. It can be switched off, which removes it from the sidebar, and given a leading system: a name and the base URL its records live under.
+In **Preferences** (cog, top right) the brand identities card holds who your labels print as. Each label type is a card with a live preview. It can be switched off, which removes it from the sidebar, and given a leading system: a name and the base URL its records live under.
+
+**Brand identities.** An account has any number of them, for example yourself, your company and your band, each with a name, return address and logo. Every record is assigned one (`brandId`), chosen in the label panel under **Brand identity**, for one label or the whole batch; a batch can mix them. Address labels print it as the return address, asset tags as the ownership line and logo, case labels as the owner and logo; the other types keep the assignment but print none of it. One identity is the default: new records get it, and so do the records of an identity you remove. It also names the organisation in invitations.
 
 On continuous tape, the **Label** panel keeps presets: a cut length and the direction the text runs, set again in one click. They are saved with your account and offered on every label type.
 
@@ -105,8 +107,9 @@ Quarkus with Hibernate ORM and Panache in the repository pattern: one `PanacheRe
 | `GET`, `POST /api/settings/tape-presets`, `DELETE …/{id}` | cut length (25–300 mm) and direction presets for continuous tape; keeping one twice returns the first |
 | `GET`, `POST /api/settings/api-keys`, `DELETE …/{id}` | the signed-in person's API keys; a new key is shown once, in the answer that makes it. Only a browser session manages keys |
 | `GET /api/me` | the signed-in user; sets up their sample data on first call. Signed out: 499 to `fetch()`, which shows the landing page |
-| `GET`, `PUT /api/organisation` | the user's sender: return address and owner line |
-| `GET`, `PUT`, `DELETE /api/organisation/logo` | the logo on case labels and asset tags: PNG, JPEG, GIF, WebP or SVG, up to 2 MB |
+| `GET /api/brands`, `PUT`, `DELETE /api/brands/{id}` | brand identities: name and address; ids are chosen by the client. Deleting one hands its records to the default, which can't be deleted |
+| `PUT /api/brands/{id}/default` | the brand identity new records get |
+| `GET`, `PUT`, `DELETE /api/brands/{id}/logo` | its logo on case labels and asset tags: PNG, JPEG, GIF, WebP or SVG, up to 2 MB |
 | `GET /api/printers` | printers and their loaded roll (simulated) |
 | `POST /api/print-jobs` | multipart: `job` (JSON) and one `page` PNG per label |
 | `GET /api/print-jobs`, `GET /api/print-jobs/{id}/pdf` | recent jobs and their PDFs |
@@ -124,6 +127,7 @@ OpenAPI at `/q/openapi`, Swagger UI at `/q/swagger-ui` in dev mode.
 | `get_record` | one record and its `/r/…` link |
 | `save_record` | create a record, or change some of its fields; returns the record and the link that opens it on its label, ready to print |
 | `delete_record` | remove Labeleur's copy |
+| `list_brands` | the brand identities; a record's `brandId` assigns one |
 
 Labels are set and rasterized in the browser, so printing stays in the app: open the link.
 

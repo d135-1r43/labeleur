@@ -17,7 +17,7 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.Response.Status;
 import net.herhoffer.labeleur.account.CurrentUser;
-import net.herhoffer.labeleur.account.ProfileRepository;
+import net.herhoffer.labeleur.brand.BrandRepository;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.jboss.resteasy.reactive.RestPath;
@@ -54,15 +54,15 @@ public class MembersResource
 	private final CurrentUser user;
 	private final MembershipRepository memberships;
 	private final InvitationRepository invitationRepository;
-	private final ProfileRepository profiles;
+	private final BrandRepository brands;
 	private final Invitations invitations;
 
-	MembersResource(CurrentUser user, MembershipRepository memberships, InvitationRepository invitationRepository, ProfileRepository profiles, Invitations invitations)
+	MembersResource(CurrentUser user, MembershipRepository memberships, InvitationRepository invitationRepository, BrandRepository brands, Invitations invitations)
 	{
 		this.user = user;
 		this.memberships = memberships;
 		this.invitationRepository = invitationRepository;
-		this.profiles = profiles;
+		this.brands = brands;
 		this.invitations = invitations;
 	}
 
@@ -112,7 +112,7 @@ public class MembersResource
 			invitationRepository.persist(i);
 			return i;
 		});
-		boolean sent = invitations.send(created, profiles.findById(owner).name);
+		boolean sent = invitations.send(created, brands.defaultOf(owner).name);
 		return view(created, sent);
 	}
 

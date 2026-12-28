@@ -9,8 +9,9 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.core.Response.Status;
 import net.herhoffer.labeleur.account.CurrentUser;
-import net.herhoffer.labeleur.account.Profile;
 import net.herhoffer.labeleur.account.ProfileRepository;
+import net.herhoffer.labeleur.brand.Brand;
+import net.herhoffer.labeleur.brand.BrandRepository;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.jboss.resteasy.reactive.RestPath;
@@ -39,13 +40,15 @@ public class InvitationResource
 	private final InvitationRepository invitations;
 	private final MembershipRepository memberships;
 	private final ProfileRepository profiles;
+	private final BrandRepository brands;
 
-	InvitationResource(CurrentUser user, InvitationRepository invitations, MembershipRepository memberships, ProfileRepository profiles)
+	InvitationResource(CurrentUser user, InvitationRepository invitations, MembershipRepository memberships, ProfileRepository profiles, BrandRepository brands)
 	{
 		this.user = user;
 		this.invitations = invitations;
 		this.memberships = memberships;
 		this.profiles = profiles;
+		this.brands = brands;
 	}
 
 	@GET
@@ -53,7 +56,7 @@ public class InvitationResource
 	public InvitationDetails get(@RestPath String token)
 	{
 		Invitation i = open(token);
-		Profile org = profiles.findById(i.ownerId);
+		Brand org = brands.defaultOf(i.ownerId);
 		return new InvitationDetails(org == null ? i.invitedBy : org.name, i.invitedBy, i.email, user.email().orElse(null), i.expiresAt, whyNot(i));
 	}
 

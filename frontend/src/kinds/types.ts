@@ -31,6 +31,8 @@ export interface KindDef<R extends Rec = Rec, O = Record<string, unknown>> {
   media: string[];
   defaultTypeSystem: string;
   defaultOptions: O;
+  /** What the label prints of the record's brand identity, in one line; absent when it prints none of it. */
+  brandUse?: string;
   /** The records this label prints. */
   entity: EntityId;
   layout(r: R, o: O, env: LayoutEnv): LabelLayout;

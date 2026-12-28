@@ -9,7 +9,7 @@ import { ALLERGENS, useBy, type FoodOptions } from '../kinds/food/kind';
 import type { LocationOptions } from '../kinds/location/kind';
 import type { TextOptions } from '../kinds/text/kind';
 import { kindById } from '../kinds';
-import { useRecords, useStore } from '../state/store';
+import { brandOf, useRecords, useStore } from '../state/store';
 import { Field, Section, Segmented, TextInput, Toggle, relativeTime } from './controls';
 import { Icon } from './icons';
 
@@ -197,7 +197,7 @@ export function AddressEditor({ rec, options, onChange, setOption }: EditorProps
     <>
       <Section title="Recipient">
         <PasteAddress country={rec.country} onParsed={({ address }) => onChange({ id: rec.id, uri: rec.uri, group: rec.group, note: rec.note, ...address })} />
-        <Field label="Country" hint={rec.country === useStore.getState().org?.address.country ? 'Domestic: no country line' : 'Country line added in the label language'}>
+        <Field label="Country" hint={rec.country === brandOf(useStore.getState().brands, rec)?.address.country ? 'Domestic: no country line' : 'Country line added in the label language'}>
           <select className="select" value={rec.country} onChange={(e) => set({ country: e.target.value, postalCode: normalizePostcode(e.target.value, rec.postalCode) })}>
             {countryOptions.map((c) => (
               <option key={c} value={c}>
@@ -258,7 +258,7 @@ export function AddressEditor({ rec, options, onChange, setOption }: EditorProps
         <GroupField label="Group" value={rec.group} entityKind="address" read={groupOf.contact} onChange={(v) => set({ group: v })} />
       </Section>
       <Section title="Layout">
-        <Toggle checked={options.showSender} onChange={(v) => setOption('showSender', v)} label="Return address" hint="Your address in one line above the recipient" />
+        <Toggle checked={options.showSender} onChange={(v) => setOption('showSender', v)} label="Return address" hint="The brand identity’s address in one line above the recipient" />
         <Toggle checked={options.emphasiseName} onChange={(v) => setOption('emphasiseName', v)} label="Emphasise the addressee" hint="First line one weight heavier" />
         <Field label="Endorsement" hint="Printed in capitals above the address; red on two-colour tape">
           <TextInput value={options.endorsement} onChange={(v) => setOption('endorsement', v)} placeholder="None" />
@@ -278,7 +278,7 @@ export function AddressEditor({ rec, options, onChange, setOption }: EditorProps
 /* ───────── asset ───────── */
 
 export function AssetEditor({ rec, options, onChange, setOption }: EditorProps<InventoryItem, AssetOptions>) {
-  const org = useStore((s) => s.org);
+  const org = useStore((s) => brandOf(s.brands, rec));
   const set = (patch: Partial<InventoryItem>) => onChange({ ...rec, ...patch });
   const system = useStore((s) => s.entities.inventory);
   const systemName = system.name || hostOf(system.baseUrl) || 'Inventory system';
@@ -360,7 +360,7 @@ export function AssetEditor({ rec, options, onChange, setOption }: EditorProps<I
           </select>
         </Field>
         <Toggle checked={options.ownerLine} onChange={(v) => setOption('ownerLine', v)} label="Ownership line" hint={`“Property of ${org?.name ?? 'your organisation'}”`} />
-        <Toggle checked={options.logo} onChange={(v) => setOption('logo', v)} label="Logo" hint={org?.logo ? 'Your logo, top right' : 'No logo yet: add one in Preferences'} />
+        <Toggle checked={options.logo} onChange={(v) => setOption('logo', v)} label="Logo" hint={org?.logo ? 'Top right' : 'This brand identity has no logo yet: add one in Preferences'} />
       </Section>
     </>
   );
@@ -573,7 +573,7 @@ export function FoodEditor({ rec, options, onChange, setOption, now }: EditorPro
 /* ───────── box contents ───────── */
 
 export function ContentsEditor({ rec, options, onChange, setOption }: EditorProps<Box, ContentsOptions>) {
-  const org = useStore((s) => s.org);
+  const org = useStore((s) => brandOf(s.brands, rec));
   const setPrefs = useStore((s) => s.set);
   const set = (patch: Partial<Box>) => onChange({ ...rec, ...patch });
   const count = rec.items.filter((t) => t.trim()).length;
@@ -592,9 +592,9 @@ export function ContentsEditor({ rec, options, onChange, setOption }: EditorProp
           checked={options.ownerTag}
           onChange={(v) => setOption('ownerTag', v)}
           label="Owner"
-          hint={org?.name ? `${org.name} and your address` : 'Your address, from Preferences'}
+          hint={org?.name ? `${org.name} and address` : 'This brand identity has no name yet'}
         />
-        <Toggle checked={options.logo} onChange={(v) => setOption('logo', v)} label="Logo" hint={org?.logo ? 'Your logo, in black' : 'No logo yet: add one in Preferences'} />
+        <Toggle checked={options.logo} onChange={(v) => setOption('logo', v)} label="Logo" hint={org?.logo ? 'In black' : 'This brand identity has no logo yet'} />
         {options.logo && !org?.logo && (
           <button className="btn small" onClick={() => setPrefs('prefsOpen', true)}>
             Upload a logo

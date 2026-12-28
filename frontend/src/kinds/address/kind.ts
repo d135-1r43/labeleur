@@ -23,6 +23,7 @@ export const addressKind: KindDef<Contact, AddressOptions> = {
   media: ['DK-11201', 'DK-11208', 'DK-11209', 'DK-11202', 'DK-22205'],
   defaultTypeSystem: 'plex',
   defaultOptions: { showSender: true, emphasiseName: true, endorsement: '' },
+  brandUse: 'Printed as the return address.',
   entity: 'contacts',
 
 

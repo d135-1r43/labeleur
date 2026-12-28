@@ -46,6 +46,13 @@ public abstract class RecordEntity extends PanacheEntityBase
 	@Size(max = 2048)
 	public String uri;
 
+	/**
+	 * The brand identity its label prints as. Left out by a client, it stays as
+	 * it is; a new record gets the account's default.
+	 */
+	@Column(name = "brand_id", nullable = false)
+	public String brandId;
+
 	/** Keeps lists in the order records were added. */
 	@JsonIgnore
 	@Column(name = "created_at", nullable = false)

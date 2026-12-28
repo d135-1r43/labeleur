@@ -5,8 +5,8 @@ import java.util.Optional;
 import io.smallrye.config.ConfigMapping;
 
 /**
- * The sample organisation every new user starts with as their sender (see
- * {@link net.herhoffer.labeleur.account.Provisioner}).
+ * The sample organisation every new user starts with as their brand identity
+ * (see {@link net.herhoffer.labeleur.account.Provisioner}).
  */
 @ConfigMapping(prefix = "labeleur.organisation")
 public interface Organisation

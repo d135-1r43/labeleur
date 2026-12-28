@@ -28,6 +28,12 @@ public record RecordCollection<T extends RecordEntity>(String id, Class<T> type,
 		return repository.deleteById(new OwnedKey(owner, id));
 	}
 
+	/** Assign every record of one brand to another. */
+	public void changeBrand(String owner, String from, String to)
+	{
+		repository.update("brandId = ?1 where userId = ?2 and brandId = ?3", to, owner, from);
+	}
+
 	public long deleteAll(String owner)
 	{
 		return repository.delete("userId", owner);

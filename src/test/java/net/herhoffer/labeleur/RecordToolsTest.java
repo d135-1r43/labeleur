@@ -41,7 +41,7 @@ class RecordToolsTest
 	{
 		client.when()
 			.toolsList(page -> assertThat(page.tools()).extracting(McpAssured.ToolInfo::name)
-				.containsExactlyInAnyOrder("list_collections", "list_records", "get_record", "save_record", "delete_record"))
+				.containsExactlyInAnyOrder("list_collections", "list_records", "get_record", "save_record", "delete_record", "list_brands"))
 			.thenAssertResults();
 	}
 
@@ -86,6 +86,26 @@ class RecordToolsTest
 		client.when()
 			.toolsCall("get_record", Map.of("collection", "signs", "id", id[0]), r -> assertThat(r.isError()).isTrue())
 			.thenAssertResults();
+	}
+
+	@Test
+	void assignsABrandIdentity()
+	{
+		given().contentType("application/json").body("{\"name\": \"The Mics\", \"address\": {\"country\": \"DE\"}}").put("/api/brands/mcp-band").then().statusCode(200);
+		client.when()
+			.toolsCall("list_brands", Map.of(), r -> assertThat(json(r).getList("brands.id")).contains("main", "mcp-band"))
+			.thenAssertResults();
+		client.when()
+			.toolsCall("save_record", Map.of("collection", "boxes", "id", "box-mcp-2", "fields", Map.of("title", "Case 8", "brandId", "mcp-band")), r -> assertThat(json(r).getString("record.brandId")).isEqualTo("mcp-band"))
+			.thenAssertResults();
+		client.when()
+			.toolsCall("save_record", Map.of("collection", "boxes", "id", "box-mcp-2", "fields", Map.of("brandId", "nobody")), r -> {
+				assertThat(r.isError()).isTrue();
+				assertThat(r.firstContent().asText().text()).contains("No brand identity nobody");
+			})
+			.thenAssertResults();
+		given().delete("/api/records/boxes/box-mcp-2").then().statusCode(204);
+		given().delete("/api/brands/mcp-band").then().statusCode(204);
 	}
 
 	@Test

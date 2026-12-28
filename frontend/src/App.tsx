@@ -3,7 +3,7 @@ import { loadFonts } from './engine/fonts';
 import { kindById } from './kinds';
 import { compose, useNow } from './state/compose';
 import { entityById } from './db/entities';
-import { useKindState, useRecords, useStore } from './state/store';
+import { brandOf, useKindState, useRecords, useStore } from './state/store';
 import { Inspector } from './ui/Inspector';
 import { KindRail, SourcePanel } from './ui/Source';
 import { Stage, type BatchItem } from './ui/Stage';
@@ -50,7 +50,7 @@ export function App() {
   const ks = useKindState();
   const all = useRecords(kindId);
   const locale = useStore((s) => s.locale);
-  const org = useStore((s) => s.org);
+  const brands = useStore((s) => s.brands);
   const printers = useStore((s) => s.printers);
   const printerId = useStore((s) => s.printerId);
   const setActive = useStore((s) => s.setActive);
@@ -70,12 +70,12 @@ export function App() {
   // Food labels follow the clock; everything else only recomposes when its inputs change.
   const clock = kindId === 'food' ? now : null;
   const items: BatchItem[] = useMemo(() => {
-    if (!fontsReady || !org) return [];
+    if (!fontsReady || !brands.length) return [];
     return ks.selection
       .map((id) => byId.get(id))
       .filter((r): r is NonNullable<typeof r> => !!r)
-      .map((rec) => ({ id: rec.id, title: entity.title(rec), composed: compose({ kindId, rec, ks, locale, org, printer, now: clock ?? new Date() }) }));
-  }, [fontsReady, org, ks, byId, def, entity, kindId, locale, printer, clock]);
+      .map((rec) => ({ id: rec.id, title: entity.title(rec), composed: compose({ kindId, rec, ks, locale, org: brandOf(brands, rec)!, printer, now: clock ?? new Date() }) }));
+  }, [fontsReady, brands, ks, byId, def, entity, kindId, locale, printer, clock]);
 
   const activeIndex = Math.max(0, items.findIndex((i) => i.id === ks.activeId));
   const activeRec = (ks.activeId && byId.get(ks.activeId)) || null;
@@ -112,7 +112,7 @@ export function App() {
         </div>
       </div>
     );
-  if (!fontsReady || !org) return <div className="boot">Loading…</div>;
+  if (!fontsReady || !brands.length) return <div className="boot">Loading…</div>;
 
   return (
     <div className="app">

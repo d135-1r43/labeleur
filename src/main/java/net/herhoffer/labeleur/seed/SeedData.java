@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import net.herhoffer.labeleur.brand.BrandRepository;
 import net.herhoffer.labeleur.records.RecordCollection;
 import net.herhoffer.labeleur.records.RecordEntity;
 import tools.jackson.databind.ObjectMapper;
@@ -17,10 +18,12 @@ public class SeedData
 {
 
 	private final ObjectMapper mapper;
+	private final BrandRepository brands;
 
-	SeedData(ObjectMapper mapper)
+	SeedData(ObjectMapper mapper, BrandRepository brands)
 	{
 		this.mapper = mapper;
+		this.brands = brands;
 	}
 
 	public <T> List<T> read(String name, Class<T> type)
@@ -53,9 +56,10 @@ public class SeedData
 	/**
 	 * Insert a collection's samples for a user, keeping their order. A sample
 	 * whose id the user already has is left out, so their record stays as it
-	 * is. Call inside a transaction.
+	 * is. Samples that name a brand identity get it if the user (still) has it,
+	 * all others {@code brandId}. Call inside a transaction.
 	 */
-	public <T extends RecordEntity> void insert(RecordCollection<T> c, String owner)
+	public <T extends RecordEntity> void insert(RecordCollection<T> c, String owner, String brandId)
 	{
 		Instant base = Instant.now();
 		List<T> recs = read(c.id(), c.type());
@@ -64,6 +68,7 @@ public class SeedData
 			T r = recs.get(i);
 			if (c.find(owner, r.id) != null) continue;
 			r.userId = owner;
+			if (r.brandId == null || !brands.exists(owner, r.brandId)) r.brandId = brandId;
 			r.createdAt = base.plusMillis(i);
 			c.repository().persist(r);
 		}

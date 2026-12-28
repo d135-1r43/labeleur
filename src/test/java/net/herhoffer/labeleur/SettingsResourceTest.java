@@ -50,10 +50,10 @@ class SettingsResourceTest
 	@Test
 	void organisationComesFromConfiguration()
 	{
-		given().get("/api/organisation").then()
+		given().get("/api/brands").then()
 			.statusCode(200)
-			.body("name", equalTo("Nordlicht Manufaktur GmbH"))
-			.body("address.country", equalTo("DE"))
-			.body("address.houseNumber", equalTo("88"));
+			.body("[0].name", equalTo("Nordlicht Manufaktur GmbH"))
+			.body("[0].address.country", equalTo("DE"))
+			.body("[0].address.houseNumber", equalTo("88"));
 	}
 }

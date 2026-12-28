@@ -33,7 +33,7 @@ export function InvitePage({ token }: { token: string }) {
           <>
             <h1 id="invite-title">Join {details.organisation}</h1>
             <p>
-              {details.invitedBy} invited you to work on the organisation’s labels with them: the same records, sender, logo, settings and print jobs.
+              {details.invitedBy} invited you to work on the organisation’s labels with them: the same records, brand identities, settings and print jobs.
             </p>
           </>
         ) : (

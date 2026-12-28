@@ -75,6 +75,7 @@ export const assetKind: KindDef<InventoryItem, AssetOptions> = {
   media: ['DK-11201', 'DK-11221', 'DK-11204', 'DK-22211', 'DK-11209'],
   defaultTypeSystem: 'plex',
   defaultOptions: { symbology: 'qr', qrTarget: 'leading', ownerLine: true, logo: true, detail: 'serial', attributes: [] },
+  brandUse: 'Printed as the ownership line and logo.',
   entity: 'inventory',
 
 
@@ -189,7 +190,7 @@ export const assetKind: KindDef<InventoryItem, AssetOptions> = {
         top = logoBottom + ptToMm(7 * k) * 0.35;
       }
     }
-    if (o.ownerLine && H >= 18) {
+    if (o.ownerLine && org.name && H >= 18) {
       const style: TextStyle = { font: ts.roles.caption, caps: true, tracking: ts.capsTracking };
       const sizePt = clamp(5.5 * k, ts.minPt, 7);
       const capH = m.metrics(style.font).cap * ptToMm(sizePt);

@@ -5,8 +5,10 @@ import { renderVector } from '../engine/render';
 import { kindById } from '../kinds';
 import type { KindId } from '../kinds/types';
 import { compose } from '../state/compose';
-import { useStore } from '../state/store';
-import { accountApi, apiKeysApi, membersApi, type ApiKey, type Invitation, type Member } from '../api/http';
+import { brandName, brandOf, useStore } from '../state/store';
+import type { Brand } from '../api/types';
+import type { Bitmap } from '../engine/bitmap';
+import { apiKeysApi, membersApi, type ApiKey, type Invitation, type Member } from '../api/http';
 import { countryName, SUPPORTED_COUNTRIES } from '../kinds/address/address';
 import { toDots } from '../engine/bitmap';
 import { Field, TextInput } from './controls';
@@ -18,8 +20,8 @@ const PREVIEW = { w: 236, h: 132 };
 function MiniLabel({ kindId, entity }: { kindId: KindId; entity: EntityDef }) {
   const ks = useStore((s) => s.kinds[kindId]);
   const locale = useStore((s) => s.locale);
-  const org = useStore((s) => s.org);
   const first = useDb((d) => d.collections[entity.id][0]);
+  const org = useStore((s) => brandOf(s.brands, first));
   const ref = useRef<HTMLCanvasElement>(null);
   const composed = useMemo(() => {
     if (!org) return null;
@@ -57,8 +59,7 @@ function MiniLabel({ kindId, entity }: { kindId: KindId; entity: EntityDef }) {
 const LOGO_PREVIEW_H = 56;
 
 /** The logo as the printer will print it: black dots, no greys. */
-function LogoDots() {
-  const logo = useStore((s) => s.org?.logo);
+function LogoDots({ logo }: { logo?: Bitmap }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const c = ref.current;
@@ -76,24 +77,24 @@ function LogoDots() {
     c.getContext('2d')!.putImageData(img, 0, 0);
   }, [logo]);
   if (!logo) return <div className="logo-empty">No logo</div>;
-  return <canvas ref={ref} className="logo-dots" style={{ height: LOGO_PREVIEW_H, aspectRatio: `${logo.w} / ${logo.h}` }} aria-label="Your logo, as printed" />;
+  return <canvas ref={ref} className="logo-dots" style={{ height: LOGO_PREVIEW_H, aspectRatio: `${logo.w} / ${logo.h}` }} aria-label="The logo, as printed" />;
 }
 
-function LogoField() {
-  const hasLogo = useStore((s) => !!s.org?.logo);
+function LogoField({ brand }: { brand: Brand }) {
+  const hasLogo = !!brand.logo;
   const setLogo = useStore((s) => s.setLogo);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = (file: File | null) => {
     setBusy(true);
     setError(null);
-    setLogo(file)
+    setLogo(brand.id, file)
       .catch((e: Error) => setError(e.message))
       .finally(() => setBusy(false));
   };
   return (
     <div className="logo-field">
-      <LogoDots />
+      <LogoDots logo={brand.logo} />
       <div className="logo-actions">
         <label className={`btn small${busy ? ' disabled' : ''}`}>
           {hasLogo ? 'Replace logo' : 'Upload logo'}
@@ -120,70 +121,140 @@ function LogoField() {
   );
 }
 
-const SENDER_SAVE_DELAY_MS = 500;
-let senderTimer: ReturnType<typeof setTimeout> | undefined;
 const countries = [...SUPPORTED_COUNTRIES].sort((a, b) => countryName(a, 'en').localeCompare(countryName(b, 'en')));
 
-/** The return address on address labels, the owner on asset tags and boxes, and the logo. */
-function SenderCard() {
-  const org = useStore((s) => s.org);
-  const set = useStore((s) => s.set);
+/** Name, address and logo of one brand identity. */
+function BrandForm({ brand }: { brand: Brand }) {
+  const edit = useStore((s) => s.editBrand);
+  const makeDefault = useStore((s) => s.makeDefaultBrand);
+  const remove = useStore((s) => s.removeBrand);
+  const saveError = useStore((s) => s.brandError);
+  const used = useDb((d) => Object.values(d.collections).reduce((n, recs) => n + recs.filter((r) => r.brandId === brand.id).length, 0));
+  const fallback = useStore((s) => brandOf(s.brands));
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!org) return null;
-  const a = org.address;
-  const change = (patch: Partial<typeof org>, address?: Partial<typeof a>) => {
-    const next = { ...org, ...patch, address: { ...a, ...address } };
-    set('org', next);
-    clearTimeout(senderTimer);
-    senderTimer = setTimeout(() => {
-      accountApi.setSender(next).then(
-        () => setError(null),
-        (e: Error) => setError(e.message),
-      );
-    }, SENDER_SAVE_DELAY_MS);
+  const a = brand.address;
+  const setAddress = (patch: Partial<typeof a>) => edit(brand.id, { address: { ...a, ...patch } });
+  const run = (action: Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    action.catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
   };
   const line = [a.street && `${a.street} ${a.houseNumber ?? ''}`.trim(), [a.postalCode, a.city].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  return (
+    <>
+      <div className="row">
+        <Field label="Name of the person, company or band">
+          <TextInput value={brand.name} autoFocus={!brand.name} onChange={(v) => edit(brand.id, { name: v, address: { ...a, company: v || undefined } })} />
+        </Field>
+        <Field label="Country">
+          <select className="select" value={a.country} onChange={(e) => setAddress({ country: e.target.value })}>
+            {countries.map((c) => (
+              <option key={c} value={c}>
+                {countryName(c, 'en')}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <div className="row street">
+        <Field label="Street">
+          <TextInput value={a.street} onChange={(v) => setAddress({ street: v || undefined })} />
+        </Field>
+        <Field label="No.">
+          <TextInput value={a.houseNumber} onChange={(v) => setAddress({ houseNumber: v || undefined })} />
+        </Field>
+      </div>
+      <div className="row pc">
+        <Field label="Postcode">
+          <TextInput value={a.postalCode} onChange={(v) => setAddress({ postalCode: v || undefined })} />
+        </Field>
+        <Field label="Town or city">
+          <TextInput value={a.city} onChange={(v) => setAddress({ city: v || undefined })} />
+        </Field>
+      </div>
+      {/* Not a <label> like Field: it holds several buttons. */}
+      <div className="field">
+        <span>Logo</span>
+        <LogoField brand={brand} />
+      </div>
+      <p className="explain">
+        {error || saveError ? <span className="bad">Not saved. {error ?? saveError}</span> : line ? <>Printed as: {[brand.name, line].filter(Boolean).join(' · ')}</> : 'No return address yet.'}
+      </p>
+      <div className="brand-actions">
+        {brand.default ? (
+          <small>The default: new labels get this identity.</small>
+        ) : confirming ? (
+          <>
+            <small>{used ? `Its ${used === 1 ? 'label goes' : `${used} labels go`} to ${fallback ? brandName(fallback) : 'the default'}.` : 'No label uses it.'}</small>
+            <button className="btn small danger" disabled={busy} onClick={() => run(remove(brand.id))}>
+              Remove identity
+            </button>
+            <button className="btn ghost small" onClick={() => setConfirming(false)}>
+              Keep
+            </button>
+          </>
+        ) : (
+          <>
+            <small>{used === 1 ? '1 label uses it.' : `${used || 'No'} labels use it.`}</small>
+            <button className="btn small" disabled={busy} onClick={() => run(makeDefault(brand.id))}>
+              Make default
+            </button>
+            <button className="btn ghost small danger" onClick={() => setConfirming(true)}>
+              Remove
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Who labels print as: any number of brand identities, one of them the default. */
+function BrandsCard() {
+  const brands = useStore((s) => s.brands);
+  const create = useStore((s) => s.createBrand);
+  // Opens on the identity of the label being worked on.
+  const [openId, setOpenId] = useState(() => {
+    const { kinds, kindId } = useStore.getState();
+    const rec = useDb.getState().collections[kindById(kindId).entity].find((r) => r.id === kinds[kindId].activeId);
+    return brandOf(brands, rec)?.id;
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const open = brands.find((b) => b.id === openId) ?? brandOf(brands);
+  if (!open) return null;
+  const add = () => {
+    setBusy(true);
+    setError(null);
+    create()
+      .then(
+        (b) => setOpenId(b.id),
+        (e: Error) => setError(e.message),
+      )
+      .finally(() => setBusy(false));
+  };
   return (
     <article className="sender-card">
       <div className="content">
         <div className="head">
-          <span className="name">Sender</span>
-          <small>Your return address on address labels, and the owner on asset tags and boxes</small>
+          <span className="name">Brand identities</span>
+          <small>Who your labels print as: yourself, your company, your band. Each has its own name, return address and logo; you choose one on every label.</small>
         </div>
-        <div className="row">
-          <Field label="Name or organisation">
-            <TextInput value={org.name} onChange={(v) => change({ name: v }, { company: v || undefined })} />
-          </Field>
-          <Field label="Country">
-            <select className="select" value={a.country} onChange={(e) => change({}, { country: e.target.value })}>
-              {countries.map((c) => (
-                <option key={c} value={c}>
-                  {countryName(c, 'en')}
-                </option>
-              ))}
-            </select>
-          </Field>
+        <div className="chips" role="group" aria-label="Brand identities">
+          {brands.map((b) => (
+            <button key={b.id} className="chip" aria-pressed={b === open} onClick={() => setOpenId(b.id)}>
+              {brandName(b)}
+              {b.default && brands.length > 1 && ' · default'}
+            </button>
+          ))}
+          <button className="chip keep" disabled={busy} onClick={add}>
+            <Icon.plus /> New identity
+          </button>
         </div>
-        <div className="row street">
-          <Field label="Street">
-            <TextInput value={a.street} onChange={(v) => change({}, { street: v || undefined })} />
-          </Field>
-          <Field label="No.">
-            <TextInput value={a.houseNumber} onChange={(v) => change({}, { houseNumber: v || undefined })} />
-          </Field>
-        </div>
-        <div className="row pc">
-          <Field label="Postcode">
-            <TextInput value={a.postalCode} onChange={(v) => change({}, { postalCode: v || undefined })} />
-          </Field>
-          <Field label="Town or city">
-            <TextInput value={a.city} onChange={(v) => change({}, { city: v || undefined })} />
-          </Field>
-        </div>
-        <Field label="Logo">
-          <LogoField />
-        </Field>
-        <p className="explain">{error ? <span className="bad">Not saved. {error}</span> : line ? <>Printed as: {[org.name, line].join(' · ')}</> : 'No return address yet.'}</p>
+        {error && <p className="explain bad">{error}</p>}
+        <BrandForm key={open.id} brand={open} />
       </div>
     </article>
   );
@@ -191,7 +262,7 @@ function SenderCard() {
 
 /** Who shares the account. Inviting someone turns it into an organisation in which everyone may do everything. */
 function PeopleCard() {
-  const org = useStore((s) => s.org);
+  const org = useStore((s) => brandOf(s.brands));
   const me = useStore((s) => s.me);
   const set = useStore((s) => s.set);
   const [members, setMembers] = useState<Member[] | null>(null);
@@ -257,7 +328,7 @@ function PeopleCard() {
       <div className="content">
         <div className="head">
           <span className="name">People</span>
-          <small>{alone ? 'Invite someone to work on your labels with you. Your account becomes an organisation, and everyone in it can do everything.' : `Everyone in ${name} works on the same records, sender and settings, and can do everything.`}</small>
+          <small>{alone ? 'Invite someone to work on your labels with you. Your account becomes an organisation, and everyone in it can do everything.' : `Everyone in ${name} works on the same records, brand identities and settings, and can do everything.`}</small>
         </div>
         {members && (
           <ul className="people" aria-label="Members and invitations">
@@ -584,7 +655,7 @@ export function Preferences() {
       </header>
       {open && (
         <div className="body">
-          <SenderCard />
+          <BrandsCard />
           <PeopleCard />
           <AssistantCard />
           <ApiKeysCard />

@@ -6,7 +6,7 @@ import { MAX_CONTINUOUS_MM, MEDIA, MIN_CONTINUOUS_MM, mediaById } from '../engin
 import { kindById } from '../kinds';
 import type { Rec } from '../kinds/types';
 import { downloadPng, printBatch } from '../state/print';
-import { useKindState, useRecords, useStore } from '../state/store';
+import { brandName, brandOf, useKindState, useRecords, useStore } from '../state/store';
 import { entityById } from '../db/entities';
 import { Field, Section, Segmented } from './controls';
 import { EDITORS, LeadingRecord } from './editors';
@@ -222,6 +222,45 @@ function TypeSystems() {
   );
 }
 
+/** Who the label prints as, for this record or for the whole batch. */
+function BrandChoice({ rec }: { rec: Rec }) {
+  const def = kindById(useStore((s) => s.kindId));
+  const { selection } = useKindState();
+  const records = useRecords(def.id);
+  const brands = useStore((s) => s.brands);
+  const assign = useStore((s) => s.assignBrand);
+  const set = useStore((s) => s.set);
+  const brand = brandOf(brands, rec);
+  if (!brand) return null;
+  const inBatch = records.filter((r) => selection.includes(r.id));
+  const others = inBatch.filter((r) => brandOf(brands, r) !== brand).length;
+  return (
+    <Section
+      title="Brand identity"
+      aside={
+        <button className="btn ghost small" onClick={() => set('prefsOpen', true)}>
+          Edit
+        </button>
+      }
+    >
+      <Field label="Prints as" hint={def.brandUse ?? `${def.name} labels don’t print it.`}>
+        <select className="select" value={brand.id} onChange={(e) => assign([rec.id], e.target.value)}>
+          {brands.map((b) => (
+            <option key={b.id} value={b.id}>
+              {brandName(b)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {others > 0 && (
+        <button className="btn small" style={{ justifySelf: 'start' }} onClick={() => assign(selection, brand.id)}>
+          Use for all {inBatch.length} in this batch
+        </button>
+      )}
+    </Section>
+  );
+}
+
 export function Inspector({ items, activeIndex, activeRec, now }: { items: BatchItem[]; activeIndex: number; activeRec: Rec | null; now: Date }) {
   const kindId = useStore((s) => s.kindId);
   const ks = useKindState();
@@ -234,7 +273,8 @@ export function Inspector({ items, activeIndex, activeRec, now }: { items: Batch
   const copies = useStore((s) => s.copies);
   const pdfMode = useStore((s) => s.pdfMode);
   const locale = useStore((s) => s.locale);
-  const org = useStore((s) => s.org);
+  const brands = useStore((s) => s.brands);
+  const org = brandOf(brands, activeRec ?? undefined);
   const set = useStore((s) => s.set);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -249,7 +289,7 @@ export function Inspector({ items, activeIndex, activeRec, now }: { items: Batch
   const offline = printer?.status === 'offline';
 
   const print = async () => {
-    if (!printer || !org || !items.length) return;
+    if (!printer || !items.length) return;
     if (errors && !confirming) {
       setConfirming(true);
       return;
@@ -261,7 +301,7 @@ export function Inspector({ items, activeIndex, activeRec, now }: { items: Batch
     const tab = window.open('', '_blank');
     tab?.document.write('<title>Preparing labels…</title><p style="font:14px system-ui;color:#4b535d;padding:24px">Preparing the PDF…</p>');
     try {
-      const job = await printBatch({ kindId, recs, ks, locale, org, printer, copies, mode: pdfMode, now: new Date() });
+      const job = await printBatch({ kindId, recs, ks, locale, brands, printer, copies, mode: pdfMode, now: new Date() });
       if (job.pdfUrl && tab) tab.location.href = job.pdfUrl;
       else tab?.close();
     } catch (e) {
@@ -279,6 +319,7 @@ export function Inspector({ items, activeIndex, activeRec, now }: { items: Batch
         {activeRec && Editor ? (
           <>
             <LeadingRecord key={activeRec.id} rec={activeRec} onChange={saveRecord} now={now} />
+            <BrandChoice rec={activeRec} />
             <Editor rec={activeRec as never} options={ks.options as never} onChange={(r: Rec) => saveRecord(r)} setOption={(k: string, v: unknown) => setOption(k, v)} now={now} />
           </>
         ) : (

@@ -8,6 +8,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import io.quarkus.logging.Log;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
+import net.herhoffer.labeleur.brand.Brand;
+import net.herhoffer.labeleur.brand.BrandRepository;
 import net.herhoffer.labeleur.organisation.Organisation;
 import net.herhoffer.labeleur.records.RecordCollections;
 import net.herhoffer.labeleur.seed.SeedData;
@@ -15,7 +17,7 @@ import net.herhoffer.labeleur.settings.EntitySettings;
 import net.herhoffer.labeleur.settings.EntitySettingsRepository;
 
 /**
- * Gives a new user the sample organisation: sender and logo, entity settings
+ * Gives a new user the sample organisation: brand identities, entity settings
  * and records, so the first screen already has labels on it.
  */
 @ApplicationScoped
@@ -25,14 +27,16 @@ public class Provisioner
 	private final Map<String, Object> locks = new ConcurrentHashMap<>();
 
 	private final ProfileRepository profiles;
+	private final BrandRepository brands;
 	private final EntitySettingsRepository settings;
 	private final RecordCollections collections;
 	private final SeedData seed;
 	private final Organisation sample;
 
-	Provisioner(ProfileRepository profiles, EntitySettingsRepository settings, RecordCollections collections, SeedData seed, Organisation sample)
+	Provisioner(ProfileRepository profiles, BrandRepository brands, EntitySettingsRepository settings, RecordCollections collections, SeedData seed, Organisation sample)
 	{
 		this.profiles = profiles;
+		this.brands = brands;
 		this.settings = settings;
 		this.collections = collections;
 		this.seed = seed;
@@ -71,27 +75,44 @@ public class Provisioner
 		for (var c : collections.all())
 		{
 			if (p.seeded.contains(c.id())) continue;
-			seed.insert(c, owner);
+			seed.insert(c, owner, p.defaultBrandId);
 			p.seeded.add(c.id());
 		}
 	}
 
 	private Profile newProfile(String owner)
 	{
+		Brand b = new Brand();
+		b.userId = owner;
+		b.id = Brand.FIRST_ID;
+		b.createdAt = Instant.now();
+		b.name = sample.name();
+		var a = sample.address();
+		b.company = a.company().orElse(null);
+		b.street = a.street().orElse(null);
+		b.houseNumber = a.houseNumber().orElse(null);
+		b.postalCode = a.postalCode().orElse(null);
+		b.city = a.city().orElse(null);
+		b.region = a.region().orElse(null);
+		b.country = a.country();
+		b.logo = seed.bytes("logo.svg");
+		b.logoType = "image/svg+xml";
+		b.logoUpdatedAt = b.createdAt;
+		brands.persist(b);
+		// A second identity, on the sample cases, shows that labels can differ.
+		int position = 1;
+		for (Brand more : seed.read("brands", Brand.class))
+		{
+			more.userId = owner;
+			more.createdAt = b.createdAt.plusMillis(position++);
+			more.logo = seed.bytes("logo-" + more.id + ".svg");
+			more.logoType = "image/svg+xml";
+			more.logoUpdatedAt = more.createdAt;
+			brands.persist(more);
+		}
 		Profile p = new Profile();
 		p.userId = owner;
-		p.name = sample.name();
-		var a = sample.address();
-		p.company = a.company().orElse(null);
-		p.street = a.street().orElse(null);
-		p.houseNumber = a.houseNumber().orElse(null);
-		p.postalCode = a.postalCode().orElse(null);
-		p.city = a.city().orElse(null);
-		p.region = a.region().orElse(null);
-		p.country = a.country();
-		p.logo = seed.bytes("logo.svg");
-		p.logoType = "image/svg+xml";
-		p.logoUpdatedAt = Instant.now();
+		p.defaultBrandId = b.id;
 		profiles.persist(p);
 		return p;
 	}

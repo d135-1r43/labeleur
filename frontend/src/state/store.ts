@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { accountApi, httpApi, settingsApi, tapePresetsApi, type Me, type TapePreset } from '../api/http';
-import type { LabeleurApi, Organisation, PdfMode, PrintJob, Printer } from '../api/types';
+import { accountApi, brandsApi, httpApi, settingsApi, tapePresetsApi, type Me, type TapePreset } from '../api/http';
+import type { Brand, LabeleurApi, PdfMode, PrintJob, Printer } from '../api/types';
 import { decodeBitmap } from '../engine/bitmap';
 import { landscapeReadAlong } from '../engine/frame';
 import { mediaById } from '../engine/media';
@@ -15,6 +15,7 @@ export const api: LabeleurApi = httpApi;
 
 const SETTINGS_SAVE_DELAY_MS = 500;
 const settingsTimers = new Map<EntityId, ReturnType<typeof setTimeout>>();
+const brandTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 export interface KindState {
   mediaId: string;
@@ -50,7 +51,10 @@ interface Store {
   bootError: string | null;
   prefsOpen: boolean;
 
-  org: Organisation | null;
+  /** The account's brand identities, in the order they were added. Empty until loaded; then there is always a default. */
+  brands: Brand[];
+  /** The last change to a brand that was not saved, until the next one is. */
+  brandError: string | null;
   /** Cut lengths and directions kept for continuous tape, shortest first. */
   tapePresets: TapePreset[];
   printers: Printer[];
@@ -72,8 +76,17 @@ interface Store {
   forgetTapePreset(id: string): Promise<void>;
   set<K extends keyof Store>(key: K, value: Store[K]): void;
   boot(): Promise<void>;
-  /** Upload a new logo, or remove it with null. */
-  setLogo(file: File | null): Promise<void>;
+  /** Change a brand's name or address; saved shortly after the typing stops. */
+  editBrand(id: string, patch: Partial<Pick<Brand, 'name' | 'address'>>): void;
+  /** A new, unnamed brand. */
+  createBrand(): Promise<Brand>;
+  makeDefaultBrand(id: string): Promise<void>;
+  /** Remove a brand; its records go to the default one. */
+  removeBrand(id: string): Promise<void>;
+  /** Upload a brand's logo, or remove it with null. */
+  setLogo(id: string, file: File | null): Promise<void>;
+  /** Print these records of the current label type as another brand. */
+  assignBrand(recordIds: string[], brandId: string): void;
   refreshPrinters(): Promise<void>;
   upsertJob(job: PrintJob): void;
 }
@@ -101,6 +114,7 @@ export const useStore = create<Store>()(
     (set, get) => {
       const patchCurrent = (fn: (k: KindState) => Partial<KindState>) =>
         set((s) => ({ kinds: { ...s.kinds, [s.kindId]: { ...s.kinds[s.kindId], ...fn(s.kinds[s.kindId]) } } }));
+      const patchBrand = (id: string, patch: Partial<Brand>) => set((s) => ({ brands: s.brands.map((b) => (b.id === id ? { ...b, ...patch } : b)) }));
       return {
         kindId: 'address',
         kinds: initialKinds,
@@ -116,7 +130,8 @@ export const useStore = create<Store>()(
         bootError: null,
         me: null,
         prefsOpen: false,
-        org: null,
+        brands: [],
+        brandError: null,
         tapePresets: [],
         printers: [],
         jobs: [],
@@ -154,7 +169,7 @@ export const useStore = create<Store>()(
           useDb.getState().put(kindById(get().kindId).entity, rec);
         },
         createRecord() {
-          const rec = useDb.getState().create(kindById(get().kindId).entity);
+          const rec = useDb.getState().create(kindById(get().kindId).entity, get().brands.find((b) => b.default)?.id);
           get().setActive(rec.id);
         },
         deleteRecords(ids) {
@@ -209,8 +224,8 @@ export const useStore = create<Store>()(
           try {
             // First, so a new user's sample data exists before anything else is read.
             const me = await accountApi.me();
-            const [org, printers, jobs, entities, tapePresets] = await Promise.all([api.organisation().then(withLogo), api.printers(), api.jobs(), settingsApi.all(), tapePresetsApi.all(), useDb.getState().load()]);
-            set({ me, org, printers, jobs, entities: { ...get().entities, ...entities }, tapePresets, bootError: null });
+            const [brands, printers, jobs, entities, tapePresets] = await Promise.all([api.brands().then((all) => Promise.all(all.map(withLogo))), api.printers(), api.jobs(), settingsApi.all(), tapePresetsApi.all(), useDb.getState().load()]);
+            set({ me, brands, printers, jobs, entities: { ...get().entities, ...entities }, tapePresets, bootError: null });
           } catch (e) {
             set({ bootError: (e as Error).message });
             return;
@@ -220,11 +235,50 @@ export const useStore = create<Store>()(
           ensureActive(get().kindId);
           openLinkedRecord();
         },
-        async setLogo(file) {
+        editBrand(id, patch) {
+          patchBrand(id, patch);
+          clearTimeout(brandTimers.get(id));
+          brandTimers.set(
+            id,
+            setTimeout(() => {
+              brandTimers.delete(id);
+              const brand = get().brands.find((b) => b.id === id);
+              if (!brand) return;
+              brandsApi.put(brand).then(
+                () => set({ brandError: null }),
+                (e: Error) => set({ brandError: e.message }),
+              );
+            }, SETTINGS_SAVE_DELAY_MS),
+          );
+        },
+        async createBrand() {
+          const country = get().brands.find((b) => b.default)?.address.country ?? 'DE';
+          const brand = await brandsApi.put({ id: `brand-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: '', address: { country } });
+          set((s) => ({ brands: [...s.brands, brand] }));
+          return brand;
+        },
+        async makeDefaultBrand(id) {
+          await brandsApi.makeDefault(id);
+          set((s) => ({ brands: s.brands.map((b) => ({ ...b, default: b.id === id })) }));
+        },
+        async removeBrand(id) {
+          await brandsApi.remove(id);
+          clearTimeout(brandTimers.get(id));
+          brandTimers.delete(id);
+          const fallback = get().brands.find((b) => b.default)!;
+          useDb.getState().reassignBrand(id, fallback.id);
+          set((s) => ({ brands: s.brands.filter((b) => b.id !== id) }));
+        },
+        async setLogo(id, file) {
           // Decode first: a file the browser cannot draw never reaches the server.
           const logo = file ? await decodeBitmap(file).catch(() => Promise.reject(new Error('This file is not an image the browser can read.'))) : undefined;
-          const org = file ? await accountApi.uploadLogo(file) : await accountApi.removeLogo();
-          set((s) => ({ org: s.org && { ...s.org, logoUpdatedAt: org.logoUpdatedAt, logo } }));
+          const { logoUpdatedAt } = file ? await brandsApi.uploadLogo(id, file) : await brandsApi.removeLogo(id);
+          patchBrand(id, { logoUpdatedAt, logo });
+        },
+        assignBrand(recordIds, brandId) {
+          const db = useDb.getState();
+          const entity = kindById(get().kindId).entity;
+          for (const r of db.collections[entity]) if (recordIds.includes(r.id) && r.brandId !== brandId) db.put(entity, { ...r, brandId });
         },
         async refreshPrinters() {
           set({ printers: await api.printers() });
@@ -262,16 +316,21 @@ export const useStore = create<Store>()(
 
 const sortPresets = (presets: TapePreset[]) => [...presets].sort((a, b) => a.lengthMm - b.lengthMm || Number(a.readAlong) - Number(b.readAlong));
 
-/** Fetch and decode the logo, if there is one. A logo that fails to load is left off the labels. */
-async function withLogo(org: Organisation): Promise<Organisation> {
-  if (!org.logoUpdatedAt) return org;
+/** Fetch and decode a brand's logo, if it has one. A logo that fails to load is left off the labels. */
+async function withLogo(brand: Brand): Promise<Brand> {
+  if (!brand.logoUpdatedAt) return brand;
   try {
-    const blob = await accountApi.logo();
-    return blob ? { ...org, logo: await decodeBitmap(blob) } : org;
+    const blob = await brandsApi.logo(brand.id);
+    return blob ? { ...brand, logo: await decodeBitmap(blob) } : brand;
   } catch {
-    return org;
+    return brand;
   }
 }
+
+/** Who a record prints as: its own brand, or the default. Undefined only before the brands are loaded. */
+export const brandOf = (brands: Brand[], rec?: Rec): Brand | undefined => brands.find((b) => b.id === rec?.brandId) ?? brands.find((b) => b.default) ?? brands[0];
+
+export const brandName = (b: Brand) => b.name.trim() || 'Unnamed identity';
 
 /** The kinds whose entity is switched on, in rail order. */
 export const enabledKinds = (entities: Record<EntityId, EntityPrefs>) => KINDS.filter((k) => entities[k.entity].enabled).map((k) => k.id);

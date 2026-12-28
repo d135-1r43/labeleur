@@ -1,7 +1,7 @@
 /** The Labeleur server (Quarkus), reached on the same origin under /api. */
 import type { DbRecord } from '../db/types';
 import type { EntityId, EntityPrefs } from '../db/entities';
-import type { LabeleurApi, Organisation, PrintJob } from './types';
+import type { Brand, LabeleurApi, PrintJob } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -66,12 +66,20 @@ export const accountApi = {
       return true;
     }
   },
-  setSender: ({ logo: _logo, ...org }: Organisation) => call<Organisation>('PUT', '/organisation', org),
-  uploadLogo: (file: Blob) => call<Organisation>('PUT', '/organisation/logo', file),
-  removeLogo: () => call<Organisation>('DELETE', '/organisation/logo'),
+};
+
+const brandPath = (id: string) => `/brands/${encodeURIComponent(id)}`;
+
+export const brandsApi = {
+  /** Create a brand, or change its name and address. */
+  put: ({ id, name, address }: Pick<Brand, 'id' | 'name' | 'address'>) => call<Brand>('PUT', brandPath(id), { name, address }),
+  remove: (id: string) => call<void>('DELETE', brandPath(id)),
+  makeDefault: (id: string) => call<Brand>('PUT', `${brandPath(id)}/default`),
+  uploadLogo: (id: string, file: Blob) => call<Brand>('PUT', `${brandPath(id)}/logo`, file),
+  removeLogo: (id: string) => call<Brand>('DELETE', `${brandPath(id)}/logo`),
   /** The logo as uploaded, or null without one. */
-  async logo(): Promise<Blob | null> {
-    const res = await fetch('/api/organisation/logo', { headers: { 'X-Requested-With': 'JavaScript' } });
+  async logo(id: string): Promise<Blob | null> {
+    const res = await fetch(`/api${brandPath(id)}/logo`, { headers: { 'X-Requested-With': 'JavaScript' } });
     if (res.status === 499 || res.status === 401) sessionEnded();
     return res.ok ? res.blob() : null;
   },
@@ -160,7 +168,7 @@ export const apiKeysApi = {
 };
 
 export const httpApi: LabeleurApi = {
-  organisation: () => call('GET', '/organisation'),
+  brands: () => call('GET', '/brands'),
   printers: () => call('GET', '/printers'),
   jobs: () => call('GET', '/print-jobs'),
   async print(req, onUpdate) {

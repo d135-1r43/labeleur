@@ -16,8 +16,10 @@ interface Db {
   load(): Promise<void>;
   /** Replace a record locally and save it to the server. */
   put(entity: EntityId, rec: DbRecord): void;
-  create(entity: EntityId): DbRecord;
+  create(entity: EntityId, brandId?: string): DbRecord;
   remove(entity: EntityId, id: string): void;
+  /** Take over what the server did when a brand was removed: its records belong to another now. */
+  reassignBrand(from: string, to: string): void;
   /** Replace a collection with the sample records. */
   reset(entity: EntityId): Promise<void>;
 }
@@ -51,8 +53,9 @@ export const useDb = create<Db>()((set, get) => {
       entity,
       rec,
       timer: setTimeout(() => {
+        const latest = pending.get(key)!.rec;
         pending.delete(key);
-        void save(entity, rec);
+        void save(entity, latest);
       }, delay),
     });
   };
@@ -70,8 +73,8 @@ export const useDb = create<Db>()((set, get) => {
       replace(entity, stamped);
       schedule(entity, stamped);
     },
-    create(entity) {
-      const rec = { ...entityById(entity).blank(), id: newId(entity), updatedAt: new Date().toISOString() } as DbRecord;
+    create(entity, brandId) {
+      const rec = { ...entityById(entity).blank(), id: newId(entity), brandId, updatedAt: new Date().toISOString() } as DbRecord;
       replace(entity, rec);
       schedule(entity, rec, 0);
       return rec;
@@ -82,6 +85,11 @@ export const useDb = create<Db>()((set, get) => {
       pending.delete(key);
       set((s) => ({ collections: { ...s.collections, [entity]: s.collections[entity].filter((r) => r.id !== id) } }));
       recordsApi.remove(entity, id).catch((e: Error) => set({ saveError: `Not removed on the server. ${e.message}` }));
+    },
+    reassignBrand(from, to) {
+      const move = (r: DbRecord) => (r.brandId === from ? { ...r, brandId: to } : r);
+      for (const p of pending.values()) p.rec = move(p.rec);
+      set((s) => ({ collections: Object.fromEntries(Object.entries(s.collections).map(([id, recs]) => [id, recs.map(move)])) as Record<EntityId, DbRecord[]> }));
     },
     async reset(entity) {
       set((s) => ({ collections: { ...s.collections, [entity]: [] } }));

@@ -1,21 +1,21 @@
-import type { PdfMode, Printer } from '../api/types';
+import type { Brand, PdfMode, Printer } from '../api/types';
 import { vectorPdf } from '../engine/pdf';
 import { canvasToBlob, rasterize } from '../engine/render';
 import { entityById } from '../db/entities';
 import { kindById } from '../kinds';
 import type { Rec } from '../kinds/types';
 import { compose, type ComposeInput } from './compose';
-import { api, useStore } from './store';
+import { api, brandOf, useStore } from './store';
 
-type BatchInput = Omit<ComposeInput, 'rec'> & { recs: Rec[]; printer: Printer; copies: number; mode: PdfMode };
+type BatchInput = Omit<ComposeInput, 'rec' | 'org'> & { recs: Rec[]; brands: Brand[]; printer: Printer; copies: number; mode: PdfMode };
 
 /**
  * Sends the batch to the server, which returns it as a PDF with one page per
  * label at the label's physical size, for printing through the Brother driver.
  */
-export async function printBatch({ recs, printer, copies, mode, ...rest }: BatchInput) {
+export async function printBatch({ recs, brands, printer, copies, mode, ...rest }: BatchInput) {
   const entity = entityById(kindById(rest.kindId).entity);
-  const composed = recs.map((rec) => ({ title: entity.title(rec), ...compose({ ...rest, rec, printer }) }));
+  const composed = recs.map((rec) => ({ title: entity.title(rec), ...compose({ ...rest, rec, org: brandOf(brands, rec)!, printer }) }));
   const frame = composed[0].frame;
   let document: Blob | undefined;
   let pages: { title: string; png?: Blob }[];

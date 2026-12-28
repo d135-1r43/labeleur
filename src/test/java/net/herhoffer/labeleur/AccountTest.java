@@ -1,7 +1,5 @@
 package net.herhoffer.labeleur;
 
-import java.util.Base64;
-
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
@@ -9,13 +7,10 @@ import org.junit.jupiter.api.Test;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.notNullValue;
-import static org.hamcrest.Matchers.nullValue;
 
 @QuarkusTest
 class AccountTest
@@ -49,7 +44,7 @@ class AccountTest
 	{
 		given().get("/api/me").then().statusCode(200).body("id", equalTo("carol")).body("logoutUrl", equalTo("/logout"));
 		given().get("/api/records/inventory").then().statusCode(200).body("size()", greaterThan(10));
-		given().get("/api/organisation").then().statusCode(200).body("name", equalTo("Nordlicht Manufaktur GmbH"));
+		given().get("/api/brands").then().statusCode(200).body("name", hasItem("Nordlicht Manufaktur GmbH")).body("[0].default", equalTo(true));
 	}
 
 	@Test
@@ -72,39 +67,6 @@ class AccountTest
 		// Same id as Dave's record, but Erin's own: deleting it leaves Dave's
 		// alone.
 		given().delete("/api/records/signs/sig-dave").then().statusCode(404);
-	}
-
-	@Test
-	@TestSecurity(user = "frank")
-	void changesTheSender()
-	{
-		given().contentType(ContentType.JSON)
-			.body("{\"name\": \"Frank Feld\", \"address\": {\"street\": \"Hauptstraße\", \"houseNumber\": \"1\", \"postalCode\": \"10115\", \"city\": \"Berlin\", \"country\": \"DE\"}}")
-			.put("/api/organisation").then()
-			.statusCode(200)
-			.body("name", equalTo("Frank Feld"));
-		given().get("/api/organisation").then().body("address.city", equalTo("Berlin"));
-		given().contentType(ContentType.JSON).body("{\"name\": \"x\", \"address\": {\"country\": \"Germany\"}}").put("/api/organisation").then().statusCode(400);
-	}
-
-	@Test
-	@TestSecurity(user = "judy")
-	void aNewUserStartsWithTheSampleLogo()
-	{
-		given().get("/api/organisation").then().statusCode(200).body("logoUpdatedAt", notNullValue());
-		given().get("/api/organisation/logo").then().statusCode(200).contentType("image/svg+xml");
-	}
-
-	@Test
-	@TestSecurity(user = "grace")
-	void uploadsAndRemovesTheLogo()
-	{
-		byte[] png = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==");
-		given().contentType("image/png").body(png).put("/api/organisation/logo").then().statusCode(200).body("logoUpdatedAt", notNullValue());
-		given().get("/api/organisation/logo").then().statusCode(200).contentType("image/png").header("Content-Security-Policy", containsString("sandbox"));
-		given().contentType("application/pdf").body(png).put("/api/organisation/logo").then().statusCode(415);
-		given().delete("/api/organisation/logo").then().statusCode(200).body("logoUpdatedAt", nullValue());
-		given().get("/api/organisation/logo").then().statusCode(404);
 	}
 
 	@Test

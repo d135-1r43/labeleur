@@ -143,6 +143,7 @@ export const contentsKind: KindDef<BoxRecord, ContentsOptions> = {
   media: ['DK-11202', 'DK-22205', 'DK-22212', 'DK-11209', 'DK-11208'],
   defaultTypeSystem: 'plex',
   defaultOptions: { ownerTag: true, logo: true, qr: true },
+  brandUse: 'Printed as the owner and logo.',
   entity: 'boxes',
 
   layout(b, o, env) {
@@ -157,7 +158,7 @@ export const contentsKind: KindDef<BoxRecord, ContentsOptions> = {
     const logo = o.logo ? org.logo : undefined;
     const hasOwner = o.ownerTag && !!org.name;
     const link = boxLink(appUrl, b);
-    if (o.logo && !org.logo) issues.push({ id: 'contents-logo', severity: 'info', message: 'No logo uploaded', detail: 'Add one in Preferences, next to your address.' });
+    if (o.logo && !org.logo) issues.push({ id: 'contents-logo', severity: 'info', message: 'No logo uploaded', detail: 'Add one to its brand identity in Preferences.' });
     let preferred: number | undefined;
 
     const rule = (x1: number, y1: number, x2: number, y2: number) => ops.push({ t: 'line', x1, y1, x2, y2, dots: 2, ink: 'black' });

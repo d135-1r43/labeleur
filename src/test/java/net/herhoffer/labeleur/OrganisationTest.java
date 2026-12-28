@@ -141,7 +141,7 @@ class OrganisationTest
 		given().get("/api/me").then().body("id", equalTo("org-bea")).body("organisation", equalTo(true));
 		given().get("/api/records/signs").then().body("title", hasItem("Shared shelf"));
 		given().contentType(ContentType.JSON).body("{\"title\": \"From Bea\", \"subtitle\": \"\"}").put("/api/records/signs/sig-bea").then().statusCode(200);
-		given().contentType(ContentType.JSON).body("{\"name\": \"Alt & Partner\", \"address\": {\"country\": \"DE\"}}").put("/api/organisation").then().statusCode(200);
+		given().contentType(ContentType.JSON).body("{\"name\": \"Alt & Partner\", \"address\": {\"country\": \"DE\"}}").put("/api/brands/main").then().statusCode(200);
 	}
 
 	@Test
@@ -151,7 +151,7 @@ class OrganisationTest
 	void everyoneWorksOnTheSameData()
 	{
 		given().get("/api/records/signs").then().body("title", hasItem("From Bea"));
-		given().get("/api/organisation").then().body("name", equalTo("Alt & Partner"));
+		given().get("/api/brands").then().body("[0].name", equalTo("Alt & Partner"));
 		given().get("/api/organisation/members").then()
 			.body("members.email", contains("anna@example.org", "bea@example.org"))
 			.body("invitations.email", contains("carl@example.org"));

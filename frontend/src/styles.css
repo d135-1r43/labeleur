@@ -287,6 +287,8 @@ textarea.input {
 }
 
 .toggle {
+  /* Keeps the hidden checkbox inside the panel that scrolls. */
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1786,6 +1788,21 @@ dialog.prefs::backdrop {
   margin: 0;
   font-size: 12px;
   color: var(--ink-2);
+}
+
+.brand-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.brand-actions small {
+  flex: 1;
+  color: var(--ink-3);
+  font-size: 12px;
 }
 
 .sender-card .bad {

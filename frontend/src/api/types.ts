@@ -1,6 +1,7 @@
 import type { Bitmap } from '../engine/bitmap';
 import type { Address } from '../kinds/address/address';
 
+/** Who a label prints as. */
 export interface Organisation {
   name: string;
   address: Address;
@@ -8,6 +9,13 @@ export interface Organisation {
   logoUpdatedAt?: string;
   /** The logo, decoded in the browser. Never sent. */
   logo?: Bitmap;
+}
+
+/** A brand identity of the account: every record is assigned one, by its `brandId`. */
+export interface Brand extends Organisation {
+  id: string;
+  /** New records get this one. */
+  default: boolean;
 }
 
 export type PrinterStatus = 'ready' | 'printing' | 'offline' | 'cover-open' | 'no-media';
@@ -68,9 +76,9 @@ export interface PrintJob {
   pdfUrl?: string;
 }
 
-/** What the Labeleur server provides besides records: who we are, the printers, and printing. */
+/** What the Labeleur server provides besides records: the brand identities, the printers, and printing. */
 export interface LabeleurApi {
-  organisation(): Promise<Organisation>;
+  brands(): Promise<Brand[]>;
   printers(): Promise<Printer[]>;
   jobs(): Promise<PrintJob[]>;
   print(req: PrintJobRequest, onUpdate: (job: PrintJob) => void): Promise<PrintJob>;
