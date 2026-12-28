@@ -3,7 +3,7 @@ import { entityById, hostOf } from '../db/entities';
 import { useDb } from '../db/store';
 import { KINDS, kindById } from '../kinds';
 import type { KindId } from '../kinds/types';
-import { enabledKinds, useKindState, useRecords, useStore } from '../state/store';
+import { brandName, brandOf, enabledKinds, useKindState, useRecords, useStore } from '../state/store';
 import { Icon } from './icons';
 
 export function KindRail() {
@@ -39,14 +39,17 @@ export function SourcePanel() {
   const createRecord = useStore((s) => s.createRecord);
   const deleteRecords = useStore((s) => s.deleteRecords);
   const ks = useKindState();
+  const brands = useStore((s) => s.brands);
+  const brandFilter = useStore((s) => s.brandFilter);
   const [query, setQuery] = useState('');
   const [confirmingRemove, setConfirmingRemove] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return all;
-    return all.filter((r) => `${entity.title(r)} ${entity.subtitle(r)} ${entity.group(r) ?? ''}`.toLowerCase().includes(q));
-  }, [all, query, entity]);
+    const ofBrand = brandFilter ? all.filter((r) => brandOf(brands, r)?.id === brandFilter) : all;
+    if (!q) return ofBrand;
+    return ofBrand.filter((r) => `${entity.title(r)} ${entity.subtitle(r)} ${entity.group(r) ?? ''}`.toLowerCase().includes(q));
+  }, [all, query, entity, brands, brandFilter]);
   const groups = useMemo(() => {
     const map = new Map<string, typeof filtered>();
     for (const r of filtered) {
@@ -88,6 +91,16 @@ export function SourcePanel() {
           <Icon.search />
           <input className="input" placeholder={`Search ${entity.name.toLowerCase()}`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Search ${entity.name}`} />
         </div>
+        {brands.length > 1 && (
+          <select className="select" aria-label="Show brand identity" value={brandFilter ?? ''} onChange={(e) => set('brandFilter', e.target.value || null)}>
+            <option value="">All brand identities</option>
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>
+                {brandName(b)} ({all.filter((r) => brandOf(brands, r) === b).length})
+              </option>
+            ))}
+          </select>
+        )}
         <div className="batchbar">
           <span>
             {ks.selection.length <= 1 ? 'Tick several to print a batch' : <><b className="num">{ks.selection.length}</b> in this batch</>}
@@ -105,14 +118,14 @@ export function SourcePanel() {
             )}
             {filtered.length > 1 && !confirmingRemove && (
               <button className="btn ghost small" onClick={() => setSelection(allFilteredSelected ? ks.selection.filter((id) => !filtered.some((r) => r.id === id)) : [...new Set([...ks.selection, ...filtered.map((r) => r.id)])])}>
-                {allFilteredSelected ? 'Clear' : query ? 'Select matches' : 'Select all'}
+                {allFilteredSelected ? 'Clear' : query || brandFilter ? 'Select matches' : 'Select all'}
               </button>
             )}
           </span>
         </div>
       </header>
       <div className="list" role="list">
-        {filtered.length === 0 && <div className="empty">{query ? `Nothing matches “${query}”.` : `No ${entity.plural} yet. Add the first one below.`}</div>}
+        {filtered.length === 0 && <div className="empty">{query ? `Nothing matches “${query}”.` : brandFilter && all.length ? `No ${entity.plural} print as this identity.` : `No ${entity.plural} yet. Add the first one below.`}</div>}
         {groups.map(([group, recs]) => (
           <div key={group || '_'}>
             {group && <div className="group">{group}</div>}

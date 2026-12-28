@@ -15,7 +15,7 @@ describe('brand identities', () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockClear();
-    useStore.setState({ kindId: 'text', brands: [me, band] });
+    useStore.setState({ kindId: 'text', brands: [me, band], brandFilter: null });
     useDb.setState((s) => ({ collections: { ...s.collections, signs: ['a', 'b', 'c'].map((id) => ({ id, title: id, subtitle: '', brandId: 'me' })) } }));
   });
   afterEach(() => {
@@ -48,6 +48,21 @@ describe('brand identities', () => {
     expect(useDb.getState().collections.signs.map((r) => r.brandId)).toEqual(['me', 'me', 'me']);
     await vi.runAllTimersAsync();
     expect(saved().map((s) => s.brandId)).toEqual(['me']);
+  });
+
+  it('gives a new record the brand the list is filtered by, else the default', () => {
+    const newest = () => useDb.getState().collections.signs.at(-1)?.brandId;
+    useStore.getState().createRecord();
+    expect(newest()).toBe('me');
+    useStore.getState().set('brandFilter', 'band');
+    useStore.getState().createRecord();
+    expect(newest()).toBe('band');
+  });
+
+  it('drops the filter when its brand is removed', async () => {
+    useStore.getState().set('brandFilter', 'band');
+    await useStore.getState().removeBrand('band');
+    expect(useStore.getState().brandFilter).toBeNull();
   });
 
   it('saves edits to two brands made in quick succession', async () => {

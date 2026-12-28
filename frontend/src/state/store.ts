@@ -53,6 +53,8 @@ interface Store {
 
   /** The account's brand identities, in the order they were added. Empty until loaded; then there is always a default. */
   brands: Brand[];
+  /** The list shows only records of this brand; null shows all. Holds across label types. */
+  brandFilter: string | null;
   /** The last change to a brand that was not saved, until the next one is. */
   brandError: string | null;
   /** Cut lengths and directions kept for continuous tape, shortest first. */
@@ -131,6 +133,7 @@ export const useStore = create<Store>()(
         me: null,
         prefsOpen: false,
         brands: [],
+        brandFilter: null,
         brandError: null,
         tapePresets: [],
         printers: [],
@@ -169,7 +172,7 @@ export const useStore = create<Store>()(
           useDb.getState().put(kindById(get().kindId).entity, rec);
         },
         createRecord() {
-          const rec = useDb.getState().create(kindById(get().kindId).entity, get().brands.find((b) => b.default)?.id);
+          const rec = useDb.getState().create(kindById(get().kindId).entity, get().brandFilter ?? get().brands.find((b) => b.default)?.id);
           get().setActive(rec.id);
         },
         deleteRecords(ids) {
@@ -267,7 +270,7 @@ export const useStore = create<Store>()(
           brandTimers.delete(id);
           const fallback = get().brands.find((b) => b.default)!;
           useDb.getState().reassignBrand(id, fallback.id);
-          set((s) => ({ brands: s.brands.filter((b) => b.id !== id) }));
+          set((s) => ({ brands: s.brands.filter((b) => b.id !== id), brandFilter: s.brandFilter === id ? null : s.brandFilter }));
         },
         async setLogo(id, file) {
           // Decode first: a file the browser cannot draw never reaches the server.
