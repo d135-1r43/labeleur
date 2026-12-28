@@ -81,6 +81,10 @@ Keycloak signs people in (OIDC code flow with PKCE; the app holds the session). 
 - **Allowlist**: `LABELEUR_REGISTRATION_ALLOWLIST` on Keycloak limits who may register, as full addresses or whole domains (`anna@example.com, @example.org`). Empty or unset lets everyone with a verified email register. A small Keycloak provider (`keycloak/extension`) checks it in the registration form, so changing it needs only a Keycloak restart.
 - **Theme**: `keycloak/themes/labeleur` restyles Keycloak's base templates with the app's type and colours, in English and German.
 
+## Legal pages
+
+`/impressum` and `/datenschutz` show the legal notice and privacy policy of labeleur.com, in German and English, signed in or not. The texts are in `frontend/src/legal.ts`. They name its operator, so they and the links to them only appear on labeleur.com and localhost. **If you run your own public Labeleur, you need your own:** change the texts and the host names there and in the login theme's `footer.ftl`. Keep the privacy policy in step with what the app stores.
+
 ## Records and leading systems
 
 Labeleur keeps its own database of the records it prints: contacts, inventory, locations, cases, recipes and signs, one PostgreSQL table each. Everything is edited in Labeleur, but the organisation's CRM, inventory or ERP stays the source of truth: every record carries a `uri` to its original there. The record panel shows the link, opens it, and offers to link by asset tag or bin code when the leading system addresses records that way. Asset QR codes encode that link, or a link back to Labeleur: `/r/{collection}/{id}` opens that record after sign-in.

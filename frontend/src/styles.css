@@ -2158,6 +2158,51 @@ textarea.input.contents-list {
   font-size: 13px;
 }
 
+.lp-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.lp-legal {
+  max-width: calc(680px + 32px);
+  margin: 0 auto;
+  padding: 48px 16px 24px;
+}
+
+.lp-legal h1 {
+  font-size: clamp(26px, 5vw, 36px);
+  hyphens: auto;
+}
+
+.lp-legal h2 {
+  margin: 32px 0 6px;
+  font: 600 16px/1.35 var(--ui);
+  letter-spacing: 0;
+}
+
+.lp-legal p {
+  margin: 0 0 10px;
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+
+.lp-legal h1 + p {
+  margin-top: 14px;
+}
+
+.lp-legal ul {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  color: var(--ink-2);
+}
+
+.lp-legal p a {
+  color: var(--accent);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
 .lp-footer a:hover {
   color: var(--ink);
 }

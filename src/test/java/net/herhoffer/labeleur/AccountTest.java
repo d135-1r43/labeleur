@@ -1,5 +1,7 @@
 package net.herhoffer.labeleur;
 
+import java.util.List;
+
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.restassured.http.ContentType;
@@ -31,11 +33,12 @@ class AccountTest
 	}
 
 	@Test
-	void theLandingPageIsPublic()
+	void theLandingAndLegalPagesArePublic()
 	{
 		// The UI isn't built in tests, so / has nothing to serve, but nothing
 		// refuses it either.
-		given().redirects().follow(false).get("/").then().statusCode(not(equalTo(401)));
+		for (String page : List.of("/", "/impressum", "/datenschutz"))
+			given().redirects().follow(false).get(page).then().statusCode(not(equalTo(401)));
 	}
 
 	@Test

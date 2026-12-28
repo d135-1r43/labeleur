@@ -3,6 +3,7 @@ import type { Printer } from '../api/types';
 import { mediaById } from '../engine/media';
 import { brandOf, useKindState, useStore } from '../state/store';
 import { Segmented, relativeTime, useDismiss } from './controls';
+import { LegalLinks } from './Legal';
 import { Icon, Mark } from './icons';
 
 const STATUS_TEXT: Record<Printer['status'], string> = {
@@ -145,6 +146,7 @@ function UserMenu() {
               <Icon.external />
             </a>
           )}
+          <LegalLinks className="opt" role="menuitem" newTab />
           <a className="opt" role="menuitem" href={me.logoutUrl}>
             Sign out
           </a>

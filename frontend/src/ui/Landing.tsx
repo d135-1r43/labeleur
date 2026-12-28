@@ -10,6 +10,7 @@ import type { KindId, Rec } from '../kinds/types';
 import { compose } from '../state/compose';
 import { initialKinds, type KindState } from '../state/store';
 import { Icon, Mark } from './icons';
+import { LegalLinks } from './Legal';
 
 /** Records from the sample organisation that every new account starts with. */
 const SENDER: Organisation = {
@@ -192,7 +193,10 @@ export function Landing() {
 
       <footer className="lp-footer">
         <span>Labeleur · MIT licence</span>
-        <a href="https://github.com/d135-1r43/labeleur">Source on GitHub</a>
+        <nav>
+          <a href="https://github.com/d135-1r43/labeleur">Source on GitHub</a>
+          <LegalLinks />
+        </nav>
       </footer>
     </div>
   );
