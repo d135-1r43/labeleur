@@ -4,7 +4,7 @@
  * the 300 dpi dot grid, because a module that lands between dots prints at
  * the wrong width.
  */
-import fontkit from '@pdf-lib/fontkit';
+import { create, type Font } from 'fontkit';
 import {
   appendBezierCurve,
   appendQuadraticCurve,
@@ -34,7 +34,6 @@ const INK: Record<Ink, [number, number, number]> = { black: [0, 0, 0], red: [1, 
 /** Bézier handle length for a quarter circle. */
 const KAPPA = 0.5523;
 
-type Font = ReturnType<typeof fontkit.create>;
 const fontCache = new Map<string, Promise<Font>>();
 
 function loadFont(url: string) {
@@ -42,7 +41,7 @@ function loadFont(url: string) {
   if (!f) {
     f = fetch(url)
       .then((r) => r.arrayBuffer())
-      .then((b) => fontkit.create(new Uint8Array(b)));
+      .then((b) => create(new Uint8Array(b)) as Font);
     fontCache.set(url, f);
   }
   return f;
@@ -241,7 +240,6 @@ async function drawLabel(doc: PDFDocument, page: PDFPage, ops: DrawOp[], frame: 
 /** One page per label and copy, each the size of the physical label. */
 export async function vectorPdf(labels: { title: string; ops: DrawOp[]; frame: Frame }[], copies: number, title: string): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.registerFontkit(fontkit);
   doc.setTitle(title);
   doc.setCreator('Labeleur');
   // The page already is the label; any scaling would change its size.
