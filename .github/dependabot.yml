@@ -29,6 +29,11 @@ updates:
     groups:
       npm:
         patterns: [ "*" ]
+    ignore:
+      # 6.x is cut from another optical size: narrower and finer, so printed
+      # labels would reflow.
+      - dependency-name: "@fontsource/source-serif-4"
+        update-types: [ "version-update:semver-major" ]
 
   - package-ecosystem: github-actions
     directory: /
