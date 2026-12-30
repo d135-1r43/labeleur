@@ -1,0 +1,313 @@
+#!/usr/bin/python3
+"""Druckt Text oder Bilder direkt auf den Brother PT-E560BT (Bluetooth, ohne Treiber).
+
+  label "Text"              Text drucken (Zeilenumbruch mit \\n)
+  label datei.png           Bild drucken, auf Bandhöhe skaliert
+  label datei.pdf           PDF-Seite drucken, weißer Rand wird entfernt (--page N)
+  label https://…/r/…       Datensatz aus Labeleur als Label drucken
+  label --login https://…   API-Key für diese Labeleur-Adresse im Schlüsselbund ablegen
+  label --status            nur Status abfragen
+  label --preview x.png ... Vorschau speichern, nicht drucken
+"""
+import argparse, os, select, subprocess, sys, tempfile, time
+from urllib.parse import urlsplit
+
+PINS = 128                       # Druckkopf, 180 dpi
+# Bandbreite laut Status (mm) -> bedruckbare Punkte, mittig auf dem Kopf
+TAPES = {4: 24, 6: 32, 9: 50, 12: 70, 18: 112, 24: 128}
+MEDIA = {0x00: "kein Band", 0x01: "laminiert", 0x03: "nicht laminiert", 0x04: "Textilband",
+         0x13: "FLe-Band", 0x14: "Flexi-ID-Band", 0x15: "Satinband", 0x11: "Schrumpfschlauch", 0x17: "Schrumpfschlauch", 0xFF: "nicht unterstützt"}
+ERR1 = {0: "kein Band", 1: "Bandende", 2: "Schneider blockiert", 3: "Akku schwach", 6: "Netzteil-Spannung"}
+ERR2 = {0: "falsches Band", 4: "Deckel offen", 5: "überhitzt"}
+HERE = os.path.dirname(os.path.realpath(__file__))
+SETTER = os.path.join(HERE, "..", "frontend", "dist-cli", "record.mjs")   # npm run build:cli
+KEYCHAIN = "Labeleur CLI"
+CONNECT_TRIES = 2
+
+
+class Printer:
+    """Spricht über das Hilfsprogramm label-bt mit dem Drucker."""
+
+    def __init__(self):
+        helper = os.path.join(HERE, "label-bt")
+        self.p = subprocess.Popen([helper], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        self.buf = b""
+
+    def close(self):
+        try:
+            self.p.stdin.close()
+            self.p.wait(5)
+        except (OSError, subprocess.TimeoutExpired):
+            self.p.kill()
+
+    def write(self, data):
+        while data:
+            data = data[self.p.stdin.write(data):]
+
+    def read_status(self, timeout):
+        """Liest ein 32-Byte-Statuspaket (beginnt mit 80 20 42) oder gibt None zurück."""
+        end = time.time() + timeout
+        while True:
+            i = self.buf.find(b"\x80\x20\x42")
+            if i >= 0 and len(self.buf) >= i + 32:
+                s, self.buf = self.buf[i:i + 32], self.buf[i + 32:]
+                return s
+            left = end - time.time()
+            if left <= 0:
+                return None
+            if select.select([self.p.stdout], [], [], left)[0]:
+                chunk = os.read(self.p.stdout.fileno(), 256)
+                if not chunk:
+                    raise ConnectionError("keine Verbindung zum Drucker.")
+                self.buf += chunk
+
+    def status(self):
+        self.write(b"\x00" * 200 + b"\x1b@" + b"\x1biS")
+        s = self.read_status(15)
+        if s:
+            return s
+        raise TimeoutError("keine Antwort vom Drucker (eingeschaltet und in Reichweite?)")
+
+
+def connect():
+    """Verbindet und fragt den Status ab. Nur hier wird wiederholt: Sind Druckdaten
+    unterwegs, könnte ein zweiter Versuch das Etikett doppelt drucken."""
+    for left in reversed(range(CONNECT_TRIES)):
+        pr = Printer()
+        try:
+            return pr, pr.status()
+        except OSError as e:     # auch ConnectionError und TimeoutError
+            pr.close()
+            if not left:
+                raise
+            print("%s Neuer Versuch …" % e, file=sys.stderr)
+            time.sleep(2)
+
+
+def errors(s):
+    out = [t for b, t in ERR1.items() if s[8] >> b & 1] + [t for b, t in ERR2.items() if s[9] >> b & 1]
+    if (s[8] or s[9]) and not out:
+        out = ["Fehlercode %02x %02x" % (s[8], s[9])]
+    return out
+
+
+def load_pdf(path, page):
+    import io
+    from PIL import Image
+    helper = os.path.join(HERE, "label-bt")
+    r = subprocess.run([helper, "--pdf", path, str(page)], capture_output=True)
+    if r.returncode:
+        sys.exit(r.stderr.decode().strip() or "PDF nicht lesbar")
+    if r.stderr.strip() != b"1":
+        print("Seite %d von %s" % (page, r.stderr.decode().strip()))
+    im = Image.open(io.BytesIO(r.stdout)).convert("RGBA")
+    im = Image.alpha_composite(Image.new("RGBA", im.size, "white"), im)
+    box = im.convert("L").point(lambda p: 255 if p < 245 else 0).getbbox()
+    if not box:
+        sys.exit("Die PDF-Seite ist leer.")
+    return im.crop(box)
+
+
+def is_url(arg):
+    return bool(arg) and arg.lower().startswith(("https://", "http://"))
+
+
+def origin(url):
+    u = urlsplit(url)
+    return "%s://%s" % (u.scheme.lower(), u.netloc.lower())
+
+
+def api_key(url):
+    r = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN, "-a", origin(url), "-w"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("Kein API-Key für %s. Einmalig hinterlegen: label --login %s" % (origin(url), origin(url)))
+    return r.stdout.strip()
+
+
+def setter(argv, key):
+    """Ruft die Labeleur-Engine unter Node auf. Der Key geht über stdin, nicht über die Prozessliste."""
+    if not os.path.isfile(SETTER):
+        sys.exit("Labeleur-Engine fehlt. Bauen: (cd frontend && npm ci && npm run build:cli)")
+    try:
+        return subprocess.run(["node", SETTER] + argv, input=key, text=True).returncode
+    except FileNotFoundError:
+        sys.exit("Node.js fehlt (gebraucht für Labeleur-Links).")
+
+
+def login(url):
+    if not is_url(url):
+        sys.exit("Erwartet: label --login https://…")
+    print("API-Key aus Labeleur (Preferences → API keys → Make key), Eingabe bleibt unsichtbar:")
+    # -w ohne Wert: security fragt selbst, der Key steht so in keiner Prozessliste
+    if subprocess.run(["security", "add-generic-password", "-U", "-s", KEYCHAIN, "-a", origin(url), "-w"]).returncode:
+        sys.exit("Der Key wurde nicht gespeichert.")
+    if setter([origin(url), "--check"], api_key(url)):
+        sys.exit("Der Key liegt im Schlüsselbund, funktioniert aber noch nicht.")
+    print("Key für %s gespeichert und geprüft." % origin(url))
+
+
+def load_record(args, width_mm):
+    """Holt den Datensatz und setzt ihn in der Auflösung des Druckers: ein Pixel je Druckpunkt."""
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "label.png")
+        argv = [args.inhalt, "--tape", str(width_mm), "--out", out]
+        argv += ["--length", str(args.length)] if args.length else []
+        for o in args.option:
+            argv += ["--option", o]
+        code = setter(argv, args.key)
+        if code == 2 and not args.preview and not args.force:
+            sys.exit("Nicht gedruckt. Ansehen mit --preview, trotzdem drucken mit --force.")
+        if code not in (0, 2):
+            sys.exit(1)
+        im = Image.open(out).convert("L")
+        im.load()
+    if im.height != TAPES[width_mm]:
+        sys.exit("Labelhöhe passt nicht zum Band: %d statt %d Punkte." % (im.height, TAPES[width_mm]))
+    return im
+
+
+def render(args, width_mm):
+    from PIL import Image, ImageDraw, ImageFont
+    arg, height = args.inhalt, TAPES[width_mm]
+    if is_url(arg):
+        return load_record(args, width_mm)
+    if os.path.isfile(arg):
+        im = (load_pdf(arg, args.page) if arg.lower().endswith(".pdf") else Image.open(arg)).convert("RGBA")
+        bg = Image.new("RGBA", im.size, "white")
+        im = Image.alpha_composite(bg, im).convert("L")
+        im = im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
+    else:
+        if arg.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".pdf")):
+            sys.exit("Datei nicht gefunden: " + arg)
+        text = arg.replace("\\n", "\n")
+        probe = ImageDraw.Draw(Image.new("L", (1, 1)))
+        for size in range(height * 2, 5, -1):
+            font = ImageFont.truetype(args.font, size)
+            box = probe.multiline_textbbox((0, 0), text, font=font, spacing=size // 8, align="center")
+            if box[3] - box[1] <= height - 4:
+                break
+        im = Image.new("L", (int(box[2] - box[0]) + 8, height), 255)
+        y = (height - (box[3] - box[1])) / 2 - box[1]
+        ImageDraw.Draw(im).multiline_text((4 - box[0], y), text, font=font, fill=0,
+                                          spacing=size // 8, align="center")
+    if im.width < 48:            # Mindestlänge
+        wide = Image.new("L", (48, height), 255)
+        wide.paste(im, ((48 - im.width) // 2, 0))
+        im = wide
+    if im.width > 7000:
+        sys.exit("Etikett wäre länger als 1 m, Abbruch.")
+    return im.point(lambda p: 0 if p < 128 else 255)
+
+
+def packbits(row):
+    out, i = b"", 0
+    while i < len(row):
+        j = i
+        while j + 1 < len(row) and row[j + 1] == row[i]:
+            j += 1
+        if j > i:
+            out += bytes([257 - (j - i + 1), row[i]])
+            i = j + 1
+        else:
+            j = i + 1
+            while j < len(row) and not (j + 1 < len(row) and row[j] == row[j + 1]):
+                j += 1
+            out += bytes([j - i - 1]) + row[i:j]
+            i = j
+    return out
+
+
+def job(im, width_mm, half=True):
+    off = (PINS - im.height) // 2
+    px = im.load()
+    d = b"\x1bia\x01" + b"\x1bi!\x00"                              # Rastermodus, Status melden
+    d += b"\x1biz" + bytes([0x84, 0, width_mm, 0]) + im.width.to_bytes(4, "little") + b"\x02\x00"  # 2 = letzte Seite
+    d += b"\x1biM\x40" + b"\x1biA\x01" + (b"\x1biK\x0c" if half else b"\x1biK\x08")  # Vorlauf halb/ganz schneiden
+    d += b"\x1bip\x01"                                             # erst puffern, dann drucken
+    d += b"\x1biL\x00\x01\x01" + b"\x1biC\x01\xff\xff\xff"          # einfarbig schwarz
+    d += b"\x1bid" + (14).to_bytes(2, "little") + b"M\x02"         # Rand 2 mm, TIFF-Kompression
+    for x in range(im.width):
+        row = bytearray(PINS // 8)
+        for y in range(im.height):
+            if px[x, y] == 0:
+                row[(off + y) // 8] |= 0x80 >> ((off + y) % 8)
+        if any(row):
+            c = packbits(bytes(row))
+            d += b"G" + len(c).to_bytes(2, "little") + c
+        else:
+            d += b"Z"
+    return d + b"\x1a"
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("inhalt", nargs="?", help="Text, Bild- oder PDF-Datei, Labeleur-Link")
+    p.add_argument("--status", action="store_true")
+    p.add_argument("--preview", metavar="PNG")
+    p.add_argument("--width", type=int, choices=sorted(TAPES), help="Bandbreite nur für --preview")
+    p.add_argument("--full-cut", action="store_true", help="leeren Vorlauf ganz abschneiden statt nur anschneiden")
+    p.add_argument("--debug", action="store_true", help="Rückmeldungen des Druckers zeigen")
+    p.add_argument("--page", type=int, default=1, help="PDF-Seite")
+    p.add_argument("--login", metavar="URL", help="API-Key für diese Labeleur-Adresse hinterlegen")
+    p.add_argument("--length", type=int, metavar="MM", help="Labeleur-Link: Etikettlänge statt der errechneten")
+    p.add_argument("--option", action="append", default=[], metavar="NAME=WERT",
+                   help="Labeleur-Link: Option des Labeltyps, z. B. symbology=datamatrix")
+    p.add_argument("--force", action="store_true", help="Labeleur-Link: trotz gemeldeter Fehler drucken")
+    p.add_argument("--font", default="/System/Library/Fonts/Supplemental/Arial Bold.ttf")
+    a = p.parse_args()
+    if a.login:
+        return login(a.login)
+    if not a.status and not a.inhalt:
+        p.error("Text, Datei oder Labeleur-Link fehlt")
+    if is_url(a.inhalt) and not a.status:
+        a.key = api_key(a.inhalt)
+    if a.preview and a.width:
+        render(a, a.width).save(a.preview)
+        return
+    pr, s = connect()
+    try:
+        bad = errors(s)
+        if a.status:
+            print("Band: %d mm, %s" % (s[10], MEDIA.get(s[11], "Typ 0x%02x" % s[11])))
+            print("Fehler:", ", ".join(bad) or "keine")
+            print("Rohdaten:", s.hex(" "))
+            return
+        if bad:
+            sys.exit("Drucker meldet: " + ", ".join(bad))
+        if s[10] not in TAPES or s[11] in (0x00, 0x11, 0x17, 0xFF):
+            sys.exit("Band nicht unterstützt: %d mm, Typ 0x%02x" % (s[10], s[11]))
+        im = render(a, s[10])
+        if a.preview:
+            im.save(a.preview)
+            return
+        pr.write(job(im, s[10], not a.full_cut))
+        done, end = False, time.time() + 60
+        while time.time() < end:
+            try:
+                s = pr.read_status(min(10, end - time.time()))
+            except ConnectionError:
+                sys.exit("Verbindung nach dem Senden abgebrochen. Bitte erst Etikett prüfen, dann neu drucken.")
+            if not s:
+                break
+            if a.debug:
+                print("  Status: Typ %02x Phase %02x %02x%02x Fehler %02x %02x Akku %02x"
+                      % (s[18], s[19], s[20], s[21], s[8], s[9], s[6]))
+            if s[18] == 2 or errors(s):
+                sys.exit("Druckfehler: " + (", ".join(errors(s)) or s.hex(" ")))
+            done = done or s[18] == 1
+            if done and s[18] == 6 and s[19] == 0:   # wieder empfangsbereit: erst jetzt trennen
+                print("Drucker meldet: fertig gedruckt.")
+                return
+        sys.exit("Drucker meldet „fertig“, aber nicht „empfangsbereit“. Bitte Etikett prüfen." if done
+                 else "Daten gesendet, aber keine Fertigmeldung erhalten. Bitte Etikett prüfen.")
+    finally:
+        pr.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, TimeoutError) as e:
+        sys.exit("Fehler: %s" % e)

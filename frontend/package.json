@@ -6,10 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
+    "build:cli": "vite build --config vite.cli.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.cli.json"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible-mono": "^6.0.0",
@@ -28,6 +29,8 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

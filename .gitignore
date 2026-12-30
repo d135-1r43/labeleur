@@ -1,6 +1,7 @@
 # Frontend
 node_modules
 frontend/dist
+frontend/dist-cli
 .DS_Store
 
 #Maven
@@ -48,3 +49,6 @@ nb-configuration.xml
 /.quarkus/cli/plugins/
 # TLS Certificates
 .certs/
+
+# Built from cli/label-bt.swift
+/cli/label-bt

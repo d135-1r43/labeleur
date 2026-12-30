@@ -39,7 +39,7 @@ frontend/                  React app (Vite, TypeScript)
 | Label | Records | Semantics |
 |---|---|---|
 | **Address** | Contacts | Line order, postcode format and casing for 20 countries (DIN 5008, Royal Mail, USPS, La Poste, PostNL, Canada Post …). Adds the destination country line in the sender's language; writes the return-address country in English. Parses pasted address blocks. Splits long company names over two lines when that lets the address be set larger. |
-| **Asset tag** | Inventory | Your logo and the ownership line. QR code that opens the record in the inventory system (its link) or in Labeleur, chosen per label; or a Data Matrix with the tag. Tag prefix set one weight lighter. Text aligned to the code's top and bottom edges; mid-size labels (62 × 45 mm) keep the name and details beside a smaller code. Free attributes per asset (size, colour …): keys are suggested from those already in use, and each key can be put on the label. |
+| **Asset tag** | Inventory | Your logo and the ownership line. QR code that opens the record in the inventory system (its link) or in Labeleur, chosen per label; or a Data Matrix with the tag. Tag prefix set one weight lighter. Text aligned to the code's top and bottom edges; mid-size labels (62 × 45 mm) keep the name and details beside a smaller code; on 12 mm tape the code, name over details, and the tag stand side by side at full height. Free attributes per asset (size, colour …): keys are suggested from those already in use, and each key can be put on the label. |
 | **Storage location** | Locations | Aisle, rack and shelf as large figures with captions, a knocked-out direction arrow, and Code 128 only where it will scan. |
 | **Case contents** | Cases | For road cases and boxes that travel: the case's name in condensed capitals, then what is in it, set in as many columns as gives the largest type. Your logo (reduced to printer dots), your name and address as the owner, and a QR code that opens the case in Labeleur. A side panel on landscape labels, a band on portrait ones; suggests a cut length on continuous tape. |
 | **Food date** | Recipes | Computes use-by from shelf life and preparation time (follows the clock), shows the weekday as the main signal, declares EU allergens, and prints the use-by block in red on DK-22251. |
@@ -59,10 +59,29 @@ The engine in `src/engine` works in printer dots, not CSS pixels.
 
 ## Print fidelity
 
-- **Media** (`media.ts`): DK rolls with Brother's printable dot counts. The stage shows the physical label on its liner, with the unprintable margin hatched.
+- **Media** (`media.ts`): DK rolls and 12 and 24 mm P-touch tape with Brother's printable dot counts, each on its printer's dot grid (300 or 180 dpi). The stage shows the physical label on its liner, with the unprintable margin hatched.
 - **Barcodes** (`barcode.ts`): modules are always a whole number of dots. Quiet zones and module size are checked against the symbology.
 - **Print dots view and loupe** (`render.ts`, `Stage.tsx`): the 1-bit 300 dpi raster the head will burn, including red on two-colour tape. The loupe shows the dots under the pointer and the font, size, cap height and tracking of the text there.
 - **Preflight**: undersized type, cut lines, unreadable codes, the wrong roll in the selected printer, postcode formats, expired dates. Most findings come with a one-click fix.
+
+## Command line (PT-E560BT)
+
+`cli/label` prints a Labeleur record, text, an image or a PDF page straight to a Brother PT-E560BT over Bluetooth. It needs macOS, the printer paired in System Settings, Pillow for `/usr/bin/python3`, and Node 24 for records.
+
+```sh
+(cd cli && swiftc -O -o label-bt label-bt.swift)    # once: the Bluetooth and PDF helper
+(cd frontend && npm ci && npm run build:cli)        # once, and after engine changes: the label engine for Node
+cli/label --login https://labeleur.example          # once: keep an API key in the macOS keychain
+
+cli/label --preview out.png --width 24 https://labeleur.example/r/inventory/i1   # look first, without the printer
+cli/label https://labeleur.example/r/inventory/i1                                # print on the loaded tape
+cli/label "Text"
+cli/label --status
+```
+
+Records are set by the same engine as in the browser (`frontend/src/cli`), at the head's own 180 dpi, on 12 mm (TZe-231) and 24 mm (TZe-251) tape. The CLI uses each label type's default settings, not the ones chosen in the browser; `--length MM` and `--option symbology=datamatrix` change them. A label with errors, such as a code too fine to scan, is not printed unless you add `--force`. The key goes only to the address it was stored for, over https (or to localhost).
+
+The tape's blank lead is only half cut, so it stays on as a peeling aid; `--full-cut` cuts it off. A failed connection is tried once more, but never after print data was sent.
 
 ## Accounts
 
