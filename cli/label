@@ -286,7 +286,7 @@ def main():
         done, end = False, time.time() + 60
         while time.time() < end:
             try:
-                s = pr.read_status(min(10, end - time.time()))
+                s = pr.read_status(min(45, end - time.time()))
             except ConnectionError:
                 sys.exit("Verbindung nach dem Senden abgebrochen. Bitte erst Etikett prüfen, dann neu drucken.")
             if not s:

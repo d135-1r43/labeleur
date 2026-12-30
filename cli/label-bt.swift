@@ -33,7 +33,7 @@ final class Link: NSObject, IOBluetoothRFCOMMChannelDelegate {
 guard let dev = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice])?
   .first(where: { ($0.name ?? "").hasPrefix("PT-E560BT") }) else { fail("Kein PT-E560BT gekoppelt") }
 let spp = (dev.services as? [IOBluetoothSDPServiceRecord])?
-  .first { ($0.getServiceName() ?? "").uppercased().contains("SPP") }
+  .first { $0.hasService(from: [IOBluetoothSDPUUID(uuid16: 0x1101)!]) }   // SPP; der Dienstname fehlt manchmal
 var id: BluetoothRFCOMMChannelID = 0
 guard let spp = spp, spp.getRFCOMMChannelID(&id) == kIOReturnSuccess else { fail("Druckkanal nicht gefunden") }
 
