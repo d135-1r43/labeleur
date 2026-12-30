@@ -48,7 +48,7 @@ export async function printBatch({ recs, brands, printer, copies, mode, ...rest 
   );
 }
 
-/** The exact 300 dpi, 1-bit raster in reading orientation. */
+/** The exact 1-bit raster, one pixel per dot, in reading orientation. */
 export async function downloadPng(input: ComposeInput) {
   const { layout, frame } = compose(input);
   const blob = await canvasToBlob(rasterize(layout.ops, frame));
@@ -56,7 +56,7 @@ export async function downloadPng(input: ComposeInput) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${name}-${frame.media.id}-300dpi.png`;
+  a.download = `${name}-${frame.media.id}-${Math.round(frame.dotsPerMm * 25.4)}dpi.png`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }

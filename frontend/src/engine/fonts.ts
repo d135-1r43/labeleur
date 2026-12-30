@@ -83,8 +83,12 @@ export const TYPE_SYSTEMS: TypeSystem[] = [
 
 export const typeSystemById = (id: string) => TYPE_SYSTEMS.find((t) => t.id === id) ?? TYPE_SYSTEMS[0];
 
-export const fontCss = (f: FontRef, sizePx: number) =>
-  `${f.style === 'italic' ? 'italic ' : ''}${f.weight} ${sizePx}px "${f.family}"`;
+let familyCss = (f: FontRef) => `"${f.family}"`;
+
+/** Outside a browser every font file has a name of its own; say which ones make up a font. */
+export const setFamilyCss = (css: (f: FontRef) => string) => (familyCss = css);
+
+export const fontCss = (f: FontRef, sizePx: number) => `${f.style === 'italic' ? 'italic ' : ''}${f.weight} ${sizePx}px ${familyCss(f)}`;
 
 export interface FontMetrics {
   /** All in em. */

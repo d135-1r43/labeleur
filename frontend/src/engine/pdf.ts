@@ -1,7 +1,7 @@
 /**
  * The label as a vector PDF: text as glyph outlines, shapes as paths, so the
  * printer driver rasterizes at its own resolution. Barcodes stay images on
- * the 300 dpi dot grid, because a module that lands between dots prints at
+ * the printer's dot grid, because a module that lands between dots prints at
  * the wrong width.
  */
 import { create, type Font } from 'fontkit';
@@ -27,7 +27,7 @@ import {
 import type { DrawOp, FontRef, Ink, MatrixOp, TextOp } from './display';
 import { FONT_FILES } from './fontFiles';
 import type { Frame } from './frame';
-import { DOTS_PER_MM } from './units';
+import { snapMm } from './units';
 
 const PT_PER_MM = 72 / 25.4;
 const INK: Record<Ink, [number, number, number]> = { black: [0, 0, 0], red: [1, 0, 0], paper: [1, 1, 1] };
@@ -121,9 +121,6 @@ class Pen {
   }
 }
 
-/** Snap to the dot grid, as the raster does, so rules and boxes keep their exact width. */
-const snap = (mm: number) => Math.round(mm * DOTS_PER_MM) / DOTS_PER_MM;
-
 async function drawText(pen: Pen, op: TextOp) {
   const fonts = await fontsFor(op.font);
   // Soft hyphens only mark break opportunities; the engine sets visible hyphens itself.
@@ -178,6 +175,9 @@ async function matrixImage(doc: PDFDocument, op: MatrixOp) {
 
 async function drawLabel(doc: PDFDocument, page: PDFPage, ops: DrawOp[], frame: Frame) {
   const pageH = frame.physH * PT_PER_MM;
+  const perMm = frame.dotsPerMm;
+  // Snap to the dot grid, as the raster does, so rules and boxes keep their exact width.
+  const snap = (mm: number) => snapMm(mm, perMm);
   const pen = new Pen(frame, pageH);
   pen.push(pushGraphicsState());
   if (frame.shape === 'round') {
@@ -202,7 +202,7 @@ async function drawLabel(doc: PDFDocument, page: PDFPage, ops: DrawOp[], frame: 
         const h = snap(op.y + op.h) - y;
         if (op.stroke) {
           // A stroked box is the ring between the outer and the inner path.
-          const s = Math.max(1 / DOTS_PER_MM, op.stroke);
+          const s = Math.max(1 / perMm, op.stroke);
           const r = op.radius ?? 0;
           pen.roundRect(x - s / 2, y - s / 2, w + s, h + s, r + s / 2);
           pen.roundRect(x + s / 2, y + s / 2, w - s, h - s, Math.max(0, r - s / 2));
@@ -214,9 +214,9 @@ async function drawLabel(doc: PDFDocument, page: PDFPage, ops: DrawOp[], frame: 
         break;
       }
       case 'line': {
-        const w = op.dots / DOTS_PER_MM;
-        if (op.y1 === op.y2) pen.rect(snap(op.x1), Math.round(op.y1 * DOTS_PER_MM - op.dots / 2) / DOTS_PER_MM, snap(op.x2) - snap(op.x1), w);
-        else pen.rect(Math.round(op.x1 * DOTS_PER_MM - op.dots / 2) / DOTS_PER_MM, snap(op.y1), w, snap(op.y2) - snap(op.y1));
+        const w = op.dots / perMm;
+        if (op.y1 === op.y2) pen.rect(snap(op.x1), Math.round(op.y1 * perMm - op.dots / 2) / perMm, snap(op.x2) - snap(op.x1), w);
+        else pen.rect(Math.round(op.x1 * perMm - op.dots / 2) / perMm, snap(op.y1), w, snap(op.y2) - snap(op.y1));
         pen.fill();
         break;
       }
@@ -230,10 +230,10 @@ async function drawLabel(doc: PDFDocument, page: PDFPage, ops: DrawOp[], frame: 
   pen.push(popGraphicsState());
   page.pushOperators(...pen.ops);
   for (const { op, image } of images) {
-    const x = (frame.offX + op.xDots / DOTS_PER_MM) * PT_PER_MM;
-    const h = ((op.rows * op.rowDots) / DOTS_PER_MM) * PT_PER_MM;
-    const y = pageH - (frame.offY + op.yDots / DOTS_PER_MM) * PT_PER_MM - h;
-    page.drawImage(image, { x, y, width: ((op.cols * op.moduleDots) / DOTS_PER_MM) * PT_PER_MM, height: h });
+    const x = (frame.offX + op.xDots / perMm) * PT_PER_MM;
+    const h = ((op.rows * op.rowDots) / perMm) * PT_PER_MM;
+    const y = pageH - (frame.offY + op.yDots / perMm) * PT_PER_MM - h;
+    page.drawImage(image, { x, y, width: ((op.cols * op.moduleDots) / perMm) * PT_PER_MM, height: h });
   }
 }
 

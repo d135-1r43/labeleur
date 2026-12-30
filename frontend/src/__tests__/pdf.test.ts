@@ -7,7 +7,7 @@ import { vectorPdf } from '../engine/pdf';
 /** The bundled font files as data URLs, by the path Vite gives them. */
 const files = import.meta.glob<string>('/node_modules/@fontsource/*/files/*-latin*-normal.woff2', { query: '?inline', import: 'default' });
 
-const frame = { shape: 'rect', wMm: 60, hMm: 30, physW: 62, physH: 32, offX: 1, offY: 1 } as unknown as Frame;
+const frame = { shape: 'rect', dotsPerMm: 300 / 25.4, wMm: 60, hMm: 30, physW: 62, physH: 32, offX: 1, offY: 1 } as unknown as Frame;
 
 const text = (family: string, weight: number, s: string): TextOp => ({ t: 'text', x: 0, y: 10, text: s, font: { family, weight }, sizeMm: 4, tracking: 0, ink: 'black' });
 

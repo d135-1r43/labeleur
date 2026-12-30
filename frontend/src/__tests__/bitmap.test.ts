@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { placeBitmap, toDots, trim, type Bitmap } from '../engine/bitmap';
-import { mmToDots } from '../engine/units';
+import { DOTS_PER_MM, mmToDots } from '../engine/units';
 
 /** A 6 × 4 picture: a 2 × 2 black square with a blank margin around it. */
 const square = (): Bitmap => {
@@ -23,8 +23,8 @@ describe('logo bitmaps', () => {
   });
 
   it('fits the box on whole dots, keeping the aspect ratio', () => {
-    const op = placeBitmap({ w: 200, h: 100, ink: new Float32Array(200 * 100).fill(1) }, { x: 0, y: 0, w: 10, h: 10 })!;
-    expect(op.cols).toBe(Math.floor(mmToDots(10)));
+    const op = placeBitmap({ w: 200, h: 100, ink: new Float32Array(200 * 100).fill(1) }, { x: 0, y: 0, w: 10, h: 10 }, DOTS_PER_MM)!;
+    expect(op.cols).toBe(Math.floor(mmToDots(10, DOTS_PER_MM)));
     expect(op.rows).toBe(Math.floor(op.cols / 2));
     expect(op.bits.every((b) => b === 1)).toBe(true);
   });

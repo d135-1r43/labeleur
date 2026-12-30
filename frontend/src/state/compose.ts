@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Organisation, Printer } from '../api/types';
 import type { Issue, LabelLayout } from '../engine/display';
 import { createCanvasMeasurer, typeSystemById, type Measurer } from '../engine/fonts';
-import { makeFrame, type Frame } from '../engine/frame';
+import { makeFrame, snapBaselines, type Frame } from '../engine/frame';
 import { mediaById } from '../engine/media';
 import type { TypeLocale } from '../engine/typeset';
 import { mmToPt } from '../engine/units';
@@ -27,15 +27,18 @@ export interface ComposeInput {
   org: Organisation;
   printer?: Printer;
   now: Date;
+  /** Where codes link back to; this page's origin when absent. */
+  appUrl?: string;
 }
 
 /** Turn a record into a positioned label plus every preflight finding. */
-export function compose({ kindId, rec, ks, locale, org, printer, now }: ComposeInput): Composed {
+export function compose({ kindId, rec, ks, locale, org, printer, now, appUrl = location.origin }: ComposeInput): Composed {
   const def = kindById(kindId);
   const media = mediaById(ks.mediaId);
   const frame = makeFrame({ media, readAlong: ks.readAlong, lengthMm: ks.lengthMm });
   const ts = typeSystemById(ks.typeSystemId);
-  const layout = def.layout(rec, ks.options, { m: getMeasurer(), frame, ts, locale, org, now, appUrl: location.origin });
+  const set = def.layout(rec, ks.options, { m: getMeasurer(), frame, ts, locale, org, now, appUrl });
+  const layout = { ...set, ops: snapBaselines(set.ops, frame) };
   const issues: Issue[] = [...layout.issues];
 
   const smallest = Math.min(...layout.ops.filter((o) => o.t === 'text').map((o) => mmToPt(o.sizeMm)));

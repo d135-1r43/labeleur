@@ -330,8 +330,7 @@ async function withLogo(brand: Brand): Promise<Brand> {
   }
 }
 
-/** Who a record prints as: its own brand, or the default. Undefined only before the brands are loaded. */
-export const brandOf = (brands: Brand[], rec?: Rec): Brand | undefined => brands.find((b) => b.id === rec?.brandId) ?? brands.find((b) => b.default) ?? brands[0];
+export { brandOf } from './brandOf';
 
 export const brandName = (b: Brand) => b.name.trim() || 'Unnamed identity';
 

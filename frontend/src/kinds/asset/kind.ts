@@ -1,10 +1,10 @@
 import type { InventoryItem } from '../../db/types';
-import { codeModules, placeCode, type Symbology } from '../../engine/barcode';
+import { codeModules, fillingEcLevel, placeCode, type Symbology } from '../../engine/barcode';
 import { placeBitmap } from '../../engine/bitmap';
-import type { DrawOp, Issue, TextOp } from '../../engine/display';
-import { fitText, measure, type Box, type TextStyle } from '../../engine/text';
+import type { DrawOp, Issue, LabelLayout, TextOp } from '../../engine/display';
+import { fitText, measure, sizeForCapHeight, type Box, type TextStyle } from '../../engine/text';
 import { typeset } from '../../engine/typeset';
-import { dotsToMm, ptToMm } from '../../engine/units';
+import { dotsToMm, mmToPt, ptToMm } from '../../engine/units';
 import type { KindDef, LayoutEnv } from '../types';
 
 export interface AssetOptions {
@@ -27,6 +27,16 @@ export function printedAttributes(item: InventoryItem, o: AssetOptions) {
 }
 
 export const isPrinted = (o: AssetOptions, key: string) => (o.attributes ?? []).some((k) => sameKey(k, key));
+
+const UNLINKED: Issue = { id: 'asset-unlinked', severity: 'warn', message: 'Not linked to the inventory', detail: 'The QR code holds only the asset tag, so a phone camera cannot open the record. Add the link above.' };
+
+const detailLine = (item: InventoryItem, o: AssetOptions) =>
+  [o.detail === 'serial' || o.detail === 'both' ? (item.serial ? `S/N ${item.serial}` : '') : '', o.detail === 'location' || o.detail === 'both' ? item.location : ''].filter(Boolean).join('  ·  ');
+
+const attributeLine = (item: InventoryItem, o: AssetOptions) =>
+  printedAttributes(item, o)
+    .map((a) => `${a.key.trim()}: ${a.value.trim()}`)
+    .join('  ·  ');
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -65,14 +75,89 @@ export function assetPayload(item: InventoryItem, o: AssetOptions, appUrl: strin
 }
 
 /** Module size of the code beside the text: comfortably above what phone cameras resolve at arm's length. */
-const SIDE_MODULE_DOTS = 5;
+const SIDE_MODULE_MM = 0.42;
+
+/** Tape narrower than this, printable, is set as a strip once it is this many times longer than high. */
+const STRIP_BELOW_MM = 12;
+const STRIP_RATIO = 5;
+
+/**
+ * Narrow tape: everything side by side at full height. The code, then name
+ * and details stacked, then the tag. Height is scarce here and length is not,
+ * so the label asks for the length it needs.
+ */
+function stripLayout(item: InventoryItem, o: AssetOptions, env: LayoutEnv): LabelLayout {
+  const { m, frame, ts, locale } = env;
+  const { wMm: W, hMm: H } = frame;
+  const payload = assetPayload(item, o, env.appUrl);
+  const issues: Issue[] = [];
+  if (o.symbology === 'qr' && o.qrTarget !== 'labeleur' && !item.uri) issues.push(UNLINKED);
+
+  // The code may run to the edge of the printable area: the unprinted tape around it is its quiet zone.
+  const code = placeCode(o.symbology, payload, { x: 0, y: 0, w: H, h: H }, frame, { align: 'start', ec: fillingEcLevel(payload, frame.hDots), clear: { right: Infinity } });
+  issues.push(...code.issues);
+  const ops: DrawOp[] = code.op ? [code.op] : [];
+  const colX = code.box.x + code.box.w + Math.max(code.moduleMm * (o.symbology === 'qr' ? 4 : 2), 1.6);
+  const gap = 3;
+
+  // Round figures overshoot the cap height a little, so stay just inside the printable area.
+  const textH = H * 0.94;
+  const top = (H - textH) / 2;
+
+  const tagStyle: TextStyle = { font: ts.roles.display, optical: true };
+  // Capitals and figures use the full height; anything that reaches below the baseline needs room there.
+  const { cap, descent } = m.metrics(tagStyle.font);
+  const tagH = /[gjpqy,;_()[\]/|]/.test(item.assetTag) ? (textH * cap) / (cap + descent) : textH;
+  const tagPt = sizeForCapHeight(m, tagStyle.font, tagH);
+  const tagW = measure(m, item.assetTag, tagStyle, ptToMm(tagPt));
+
+  const small: TextStyle = { font: ts.roles.text, optical: true };
+  const smallPt = Math.max(ts.minPt, mmToPt(H * 0.28));
+  const namePt = mmToPt(H * 0.34);
+  const nameStyle: TextStyle = { font: ts.roles.strong, optical: true, leading: 1.12 };
+  const name = typeset(item.name, locale);
+  const lines = [
+    { text: detailLine(item, o), id: 'asset-detail', message: 'Details are cut short' },
+    { text: attributeLine(item, o), id: 'asset-attributes', message: 'Attributes are cut short' },
+  ].filter((l) => l.text);
+  const detailW = Math.max(0, ...lines.map((l) => measure(m, l.text, small, ptToMm(smallPt))));
+  // The narrowest column that takes the name on two lines, but never narrower than the details.
+  const words = name.split(' ');
+  const nameWidth = (t: string) => measure(m, t, nameStyle, ptToMm(namePt));
+  const nameW = Math.min(nameWidth(name), ...words.slice(1).map((_, i) => Math.max(nameWidth(words.slice(0, i + 1).join(' ')), nameWidth(words.slice(i + 1).join(' ')))));
+  const wantW = Math.max(detailW, nameW) + 0.2;
+
+  const avail = W - colX - gap;
+  // Too short for both: the tag gives way first, down to two fifths of the room.
+  const colW = Math.min(wantW, Math.max(avail - tagW, avail * 0.6));
+
+  let bottom = top + textH;
+  for (const l of lines) {
+    const capH = m.metrics(small.font).cap * ptToMm(smallPt);
+    const fit = fitText(m, { text: l.text, box: { x: colX, y: bottom - capH, w: colW, h: capH }, style: small, maxPt: smallPt, minPt: ts.minPt, wrap: false, maxLines: 1, valign: 'bottom' });
+    ops.push(...fit.ops);
+    if (fit.overflow) issues.push({ id: l.id, severity: 'warn', message: l.message, detail: 'Print fewer of them or use a longer label.' });
+    bottom -= capH + ptToMm(smallPt) * 0.42;
+  }
+  if (name.trim()) {
+    const fit = fitText(m, { text: name, box: { x: colX, y: top, w: colW, h: bottom - top }, style: nameStyle, maxPt: lines.length ? namePt : namePt * 1.3, minPt: ts.minPt, maxLines: 2, balance: true, hyphenate: locale });
+    ops.push(...fit.ops);
+    if (fit.overflow) issues.push({ id: 'asset-name', severity: 'warn', message: 'Asset name is shortened', detail: `“${item.name}” is too long for this label.` });
+  }
+
+  const tagX = colX + colW + gap;
+  const tag = fitText(m, { text: item.assetTag, box: { x: tagX, y: top, w: W - tagX, h: tagH + 0.01 }, style: tagStyle, maxPt: tagPt, minPt: 5, wrap: false, maxLines: 1, valign: 'middle' });
+  ops.push(...tag.ops);
+  if (tag.overflow) issues.push({ id: 'asset-tag', severity: 'error', message: 'The asset tag does not fit', detail: 'Use a longer label.' });
+  return { ops, issues, preferredLengthMm: Math.ceil(colX + wantW + gap + tagW + 0.3 + 2 * frame.offX) };
+}
 
 export const assetKind: KindDef<InventoryItem, AssetOptions> = {
   id: 'asset',
   name: 'Asset tag',
   tagline: 'Linked to inventory, scans to the record',
   defaultMedia: 'DK-11201',
-  media: ['DK-11201', 'DK-11221', 'DK-11204', 'DK-22211', 'DK-11209'],
+  media: ['DK-11201', 'DK-11221', 'DK-11204', 'DK-22211', 'DK-11209', 'TZe-251', 'TZe-231'],
   defaultTypeSystem: 'plex',
   defaultOptions: { symbology: 'qr', qrTarget: 'leading', ownerLine: true, logo: true, detail: 'serial', attributes: [] },
   brandUse: 'Printed as the ownership line and logo.',
@@ -95,15 +180,17 @@ export const assetKind: KindDef<InventoryItem, AssetOptions> = {
       oy = (H - side) / 2;
       W = H = side;
     }
+    if (frame.shape === 'continuous' && H < STRIP_BELOW_MM && W / H >= STRIP_RATIO) return stripLayout(item, o, env);
     let k = clamp(H / 25.9, 0.55, 2.2);
     const pad = frame.shape === 'round' ? 0.3 : clamp(Math.min(W, H) * 0.075, 1, 3.5);
     const payload = assetPayload(item, o, env.appUrl);
-    if (o.symbology === 'qr' && o.qrTarget !== 'labeleur' && !item.uri) issues.push({ id: 'asset-unlinked', severity: 'warn', message: 'Not linked to the inventory', detail: 'The QR code holds only the asset tag, so a phone camera cannot open the record. Add the link above.' });
+    if (o.symbology === 'qr' && o.qrTarget !== 'labeleur' && !item.uri) issues.push(UNLINKED);
     // Code left with a text column beside it, as long as that column has room for the name;
     // otherwise (small square and round labels) just the code over the tag.
     // The code is no bigger than a phone needs: 5-dot (0.42 mm) modules, so the text gets the room.
+    const sideModuleDots = Math.round(SIDE_MODULE_MM * frame.dotsPerMm);
     const mods = codeModules(o.symbology, payload);
-    const sideCode = Math.min(H - 2 * pad, W * 0.42, mods ? dotsToMm(mods.cols * SIDE_MODULE_DOTS + 2) : Infinity);
+    const sideCode = Math.min(H - 2 * pad, W * 0.42, mods ? dotsToMm(mods.cols * sideModuleDots + 2, frame.dotsPerMm) : Infinity);
     const sideCol = W - 2 * pad - sideCode - Math.max(sideCode * 0.16, 1.6);
     const sideBySide = W / H >= 1.6 || (frame.shape !== 'round' && sideCol >= 18 && H >= 18);
 
@@ -131,7 +218,7 @@ export const assetKind: KindDef<InventoryItem, AssetOptions> = {
     const code = placeCode(o.symbology, payload, { x: pad, y: codeY, w: codeSide, h: codeSide }, frame, {
       align: 'start',
       valign: 'start',
-      maxModuleDots: SIDE_MODULE_DOTS,
+      maxModuleDots: sideModuleDots,
       clear: { left: pad + frame.offX, top: codeY + frame.offY, bottom: Infinity, right: Infinity },
     });
     if (code.op) ops.push(code.op);
@@ -155,12 +242,8 @@ export const assetKind: KindDef<InventoryItem, AssetOptions> = {
     ops.push(...tag.ops);
     let bottom = tag.capTop;
 
-    const details = [o.detail === 'serial' || o.detail === 'both' ? (item.serial ? `S/N ${item.serial}` : '') : '', o.detail === 'location' || o.detail === 'both' ? item.location : '']
-      .filter(Boolean)
-      .join('  ·  ');
-    const attributes = printedAttributes(item, o)
-      .map((a) => `${a.key.trim()}: ${a.value.trim()}`)
-      .join('  ·  ');
+    const details = detailLine(item, o);
+    const attributes = attributeLine(item, o);
     // Set from the tag upwards: details right above it, the attributes above those.
     for (const [text, id, message] of [
       [details, 'asset-detail', 'Details are cut short'],
@@ -182,11 +265,11 @@ export const assetKind: KindDef<InventoryItem, AssetOptions> = {
     let logoBottom: number | undefined;
     if (o.logo && org.logo && H >= 18) {
       // The logo heads the column at the right; the ownership line runs beside it.
-      const op = placeBitmap(org.logo, { x: colX + colW * 0.4, y: colTop, w: colW * 0.6, h: clamp(H * 0.2, 3, 7) }, { align: 'end', valign: 'start' });
+      const op = placeBitmap(org.logo, { x: colX + colW * 0.4, y: colTop, w: colW * 0.6, h: clamp(H * 0.2, 3, 7) }, frame.dotsPerMm, { align: 'end', valign: 'start' });
       if (op) {
         ops.push(op);
-        ownerW = dotsToMm(op.xDots) - colX - 1.5;
-        logoBottom = dotsToMm(op.yDots + op.rows);
+        ownerW = dotsToMm(op.xDots, frame.dotsPerMm) - colX - 1.5;
+        logoBottom = dotsToMm(op.yDots + op.rows, frame.dotsPerMm);
         top = logoBottom + ptToMm(7 * k) * 0.35;
       }
     }

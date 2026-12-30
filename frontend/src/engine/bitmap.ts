@@ -26,29 +26,34 @@ export async function decodeBitmap(blob: Blob): Promise<Bitmap> {
     const img = new Image();
     img.src = url;
     await img.decode();
-    const iw = img.naturalWidth || SVG_FALLBACK;
-    const ih = img.naturalHeight || SVG_FALLBACK;
-    const scale = Math.min(1, MAX_SIDE / Math.max(iw, ih));
-    const w = Math.max(1, Math.round(iw * scale));
-    const h = Math.max(1, Math.round(ih * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
-    const px = ctx.getImageData(0, 0, w, h).data;
-    const ink = new Float32Array(w * h);
-    for (let i = 0; i < ink.length; i++) {
-      // Rec. 709 luma: red ink reads as mid grey, as it does to the eye.
-      const lum = (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255;
-      ink[i] = 1 - lum;
-    }
-    return trim({ w, h, ink });
+    return inkOf(img, img.naturalWidth, img.naturalHeight);
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/** A decoded image, flattened onto white paper and trimmed. */
+export function inkOf(img: CanvasImageSource, width: number, height: number): Bitmap {
+  const iw = width || SVG_FALLBACK;
+  const ih = height || SVG_FALLBACK;
+  const scale = Math.min(1, MAX_SIDE / Math.max(iw, ih));
+  const w = Math.max(1, Math.round(iw * scale));
+  const h = Math.max(1, Math.round(ih * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  const ink = new Float32Array(w * h);
+  for (let i = 0; i < ink.length; i++) {
+    // Rec. 709 luma: red ink reads as mid grey, as it does to the eye.
+    const lum = (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255;
+    ink[i] = 1 - lum;
+  }
+  return trim({ w, h, ink });
 }
 
 /** Cut away rows and columns without ink, so the logo fills the space it is given. */
@@ -103,11 +108,11 @@ export function toDots(b: Bitmap, w: number, h: number): Uint8Array {
 const dotCache = new WeakMap<Bitmap, Map<string, Uint8Array>>();
 
 /** The picture as large as fits the box, on whole dots. Layout runs on every keystroke, so the dots are cached. */
-export function placeBitmap(b: Bitmap, box: Box, opts: { align?: 'start' | 'center' | 'end'; valign?: 'start' | 'center' | 'end' } = {}): MatrixOp | null {
-  const bx = Math.ceil(mmToDots(box.x));
-  const by = Math.ceil(mmToDots(box.y));
-  const bw = Math.floor(mmToDots(box.x + box.w)) - bx;
-  const bh = Math.floor(mmToDots(box.y + box.h)) - by;
+export function placeBitmap(b: Bitmap, box: Box, perMm: number, opts: { align?: 'start' | 'center' | 'end'; valign?: 'start' | 'center' | 'end' } = {}): MatrixOp | null {
+  const bx = Math.ceil(mmToDots(box.x, perMm));
+  const by = Math.ceil(mmToDots(box.y, perMm));
+  const bw = Math.floor(mmToDots(box.x + box.w, perMm)) - bx;
+  const bh = Math.floor(mmToDots(box.y + box.h, perMm)) - by;
   const scale = Math.min(bw / b.w, bh / b.h);
   const w = Math.floor(b.w * scale);
   const h = Math.floor(b.h * scale);

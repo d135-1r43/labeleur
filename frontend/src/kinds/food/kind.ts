@@ -170,7 +170,8 @@ export const foodKind: KindDef<FoodProduct, FoodOptions> = {
       valign: 'top',
     });
     ops.push(...name.ops);
-    if (name.overflow) issues.push({ id: 'food-name', severity: 'warn', message: 'Product name is shortened' });
+    if (name.blockH > nameBox.h) issues.push({ id: 'food-room', severity: 'error', message: 'Product name runs into the lines below', detail: 'Use a taller label.' });
+    else if (name.overflow) issues.push({ id: 'food-name', severity: 'warn', message: 'Product name is shortened' });
 
     if (until.getTime() < now.getTime()) issues.push({ id: 'food-expired', severity: 'error', message: 'This use-by date has already passed', detail: 'Check the preparation time.' });
     if (p.storage === 'frozen' && p.shelfLifeHours > 24 * 30) issues.push({ id: 'food-frozen', severity: 'info', message: `Frozen: use within ${Math.round(p.shelfLifeHours / 24 / 30)} months` });

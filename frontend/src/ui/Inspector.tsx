@@ -368,7 +368,7 @@ export function Inspector({ items, activeIndex, activeRec, now }: { items: Batch
           <button
             className="btn icon"
             style={{ height: 36, width: 36 }}
-            title="Download the 300 dpi print raster as PNG"
+            title="Download the print raster as PNG"
             aria-label="Download PNG"
             disabled={!activeRec || !org}
             onClick={() => activeRec && org && downloadPng({ kindId, rec: activeRec, ks, locale, org, printer, now })}

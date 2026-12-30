@@ -1,13 +1,17 @@
 import type { DrawOp, Ink } from './display';
 import { fontCss } from './fonts';
 import type { Frame } from './frame';
-import { DOTS_PER_MM } from './units';
 
 export type RenderMode = 'vector' | 'dots';
 
 const SCREEN_INK: Record<Ink, string> = { black: '#111214', red: '#d0202e', paper: '#ffffff' };
 /** Raster colours chosen so the threshold pass can tell red from black unambiguously. */
 const RASTER_INK: Record<Ink, string> = { black: '#000000', red: '#ff0000', paper: '#ffffff' };
+
+/** Luminance under which a dot burns: half covered. */
+const BLACK_BELOW = 128;
+/** At 180 dpi the stems of small type are about one dot wide and break up unless a dot burns from a third covered. */
+const COARSE_BLACK_BELOW = 170;
 
 const supportsLetterSpacing = typeof CanvasRenderingContext2D !== 'undefined' && 'letterSpacing' in CanvasRenderingContext2D.prototype;
 
@@ -31,9 +35,9 @@ function drawText(ctx: CanvasRenderingContext2D, op: Extract<DrawOp, { t: 'text'
   }
 }
 
-function drawOps(ctx: CanvasRenderingContext2D, ops: DrawOp[], scale: number, palette: Record<Ink, string>, snap: boolean) {
-  const dotPx = scale / DOTS_PER_MM;
-  const s = (mm: number) => (snap ? Math.round(mm * DOTS_PER_MM) * dotPx : mm * scale);
+function drawOps(ctx: CanvasRenderingContext2D, ops: DrawOp[], scale: number, palette: Record<Ink, string>, snap: boolean, perMm: number) {
+  const dotPx = scale / perMm;
+  const s = (mm: number) => (snap ? Math.round(mm * perMm) * dotPx : mm * scale);
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.fontKerning = 'normal';
@@ -62,10 +66,10 @@ function drawOps(ctx: CanvasRenderingContext2D, ops: DrawOp[], scale: number, pa
         // Rules are axis-aligned and land on whole dots.
         const w = op.dots * dotPx;
         if (op.y1 === op.y2) {
-          const y = Math.round(op.y1 * DOTS_PER_MM - op.dots / 2) * dotPx;
+          const y = Math.round(op.y1 * perMm - op.dots / 2) * dotPx;
           ctx.fillRect(s(op.x1), y, s(op.x2) - s(op.x1), w);
         } else {
-          const x = Math.round(op.x1 * DOTS_PER_MM - op.dots / 2) * dotPx;
+          const x = Math.round(op.x1 * perMm - op.dots / 2) * dotPx;
           ctx.fillRect(x, s(op.y1), w, s(op.y2) - s(op.y1));
         }
         break;
@@ -114,7 +118,7 @@ function clipShape(ctx: CanvasRenderingContext2D, frame: Frame, scale: number) {
 export function renderVector(ctx: CanvasRenderingContext2D, ops: DrawOp[], frame: Frame, scale: number) {
   ctx.save();
   clipShape(ctx, frame, scale);
-  drawOps(ctx, ops, scale, SCREEN_INK, false);
+  drawOps(ctx, ops, scale, SCREEN_INK, false, frame.dotsPerMm);
   ctx.restore();
 }
 
@@ -130,23 +134,24 @@ export function rasterize(ops: DrawOp[], frame: Frame): HTMLCanvasElement {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.save();
-  clipShape(ctx, frame, DOTS_PER_MM);
-  drawOps(ctx, ops, DOTS_PER_MM, RASTER_INK, true);
+  clipShape(ctx, frame, frame.dotsPerMm);
+  drawOps(ctx, ops, frame.dotsPerMm, RASTER_INK, true, frame.dotsPerMm);
   ctx.restore();
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const d = img.data;
   const twoColor = !!frame.media.twoColor;
+  const blackBelow = frame.media.dpi ? COARSE_BLACK_BELOW : BLACK_BELOW;
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i];
     const g = d[i + 1];
     const b = d[i + 2];
     // Red ink over paper at coverage a gives redness = 255·a; black gives luminance 255·(1−a).
-    // A dot burns when its coverage reaches one half.
+    // A dot burns when its coverage reaches one half, on coarser heads earlier.
     const redness = r - Math.max(g, b);
     const lum = 0.299 * r + 0.587 * g + 0.114 * b;
     let out: 0 | 1 | 2 = 0;
     if (redness >= 128) out = twoColor ? 2 : 1;
-    else if (lum < 128) out = 1;
+    else if (lum < blackBelow) out = 1;
     d[i] = out === 2 ? 208 : out === 1 ? 0 : 255;
     d[i + 1] = out === 2 ? 32 : out === 1 ? 0 : 255;
     d[i + 2] = out === 2 ? 46 : out === 1 ? 0 : 255;

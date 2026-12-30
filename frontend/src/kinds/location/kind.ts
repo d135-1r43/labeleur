@@ -4,7 +4,7 @@ import { placeCode } from '../../engine/barcode';
 import type { DrawOp, Issue } from '../../engine/display';
 import { fitText, measure, setLine, sizeForCapHeight, type TextStyle } from '../../engine/text';
 import { typeset } from '../../engine/typeset';
-import { DOTS_PER_MM, ptToMm, snapMm } from '../../engine/units';
+import { ptToMm, snapMm } from '../../engine/units';
 import type { KindDef } from '../types';
 
 export interface LocationOptions {
@@ -48,7 +48,7 @@ export const locationKind: KindDef<StorageLocation, LocationOptions> = {
   name: 'Storage location',
   tagline: 'Aisle, rack and shelf, readable from three metres',
   defaultMedia: 'DK-11203',
-  media: ['DK-11203', 'DK-11204', 'DK-11201', 'DK-22205', 'DK-22212'],
+  media: ['DK-11203', 'DK-11204', 'DK-11201', 'DK-22205', 'DK-22212', 'TZe-231', 'TZe-251'],
   defaultTypeSystem: 'atkinson',
   defaultOptions: { arrow: 'auto', barcode: true, contents: true },
   entity: 'locations',
@@ -65,7 +65,7 @@ export const locationKind: KindDef<StorageLocation, LocationOptions> = {
 
     // Direction block: a solid square with the arrow knocked out.
     if (o.arrow === 'auto' && loc.arrow) {
-      const s = snapMm(innerH);
+      const s = snapMm(innerH, frame.dotsPerMm);
       ops.push({ t: 'rect', x, y: pad, w: s, h: s, ink: 'black', radius: Math.min(1.2, s * 0.08) });
       ops.push({ t: 'poly', points: arrowPoints(x, pad, s, loc.arrow), ink: 'paper' });
       x += s + Math.max(1.6, s * 0.16);
@@ -129,7 +129,7 @@ export const locationKind: KindDef<StorageLocation, LocationOptions> = {
       cx += segW;
       if (i < loc.segments.length - 1) {
         const ruleX = cx + gapEm * sizeMm;
-        ops.push({ t: 'line', x1: ruleX, y1: pad + figCap * 0.08, x2: ruleX, y2: captionBaseline, dots: Math.max(2, Math.round(sizeMm * 0.012 * DOTS_PER_MM)), ink: 'black' });
+        ops.push({ t: 'line', x1: ruleX, y1: pad + figCap * 0.08, x2: ruleX, y2: captionBaseline, dots: Math.max(2, Math.round(sizeMm * 0.012 * frame.dotsPerMm)), ink: 'black' });
         cx += gapEm * 2 * sizeMm;
       }
     });

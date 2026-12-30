@@ -22,10 +22,17 @@ interface Encoded {
 /** Quiet zone the symbology specifies, in modules. */
 const QUIET: Record<Symbology, number> = { qr: 4, datamatrix: 1, code128: 10 };
 
+/** Phone cameras read modules from this size: 3 dots at 300 dpi. */
+const RELIABLE_MODULE_MM = 0.25;
+
+/** QR error correction, weakest first. */
+export type EcLevel = 'L' | 'M' | 'Q' | 'H';
+const EC_LEVELS: EcLevel[] = ['L', 'M', 'Q', 'H'];
+
 const cache = new Map<string, Encoded | null>();
 
-export function encode(sym: Symbology, text: string): Encoded | null {
-  const key = `${sym}|${text}`;
+export function encode(sym: Symbology, text: string, ec: EcLevel = 'M'): Encoded | null {
+  const key = `${sym}|${ec}|${text}`;
   if (cache.has(key)) return cache.get(key)!;
   let out: Encoded | null = null;
   try {
@@ -41,7 +48,7 @@ export function encode(sym: Symbology, text: string): Encoded | null {
       });
       out = { cols, rows: 1, bits, linear: true };
     } else {
-      const [r] = bwip.raw({ bcid: sym === 'qr' ? 'qrcode' : 'datamatrix', text, eclevel: 'M' } as never) as {
+      const [r] = bwip.raw({ bcid: sym === 'qr' ? 'qrcode' : 'datamatrix', text, eclevel: ec } as never) as {
         pixs: number[];
         pixx: number;
         pixy: number;
@@ -80,21 +87,24 @@ export function placeCode(
     align?: 'start' | 'center' | 'end';
     valign?: 'start' | 'center' | 'end';
     maxModuleDots?: number;
+    /** QR error correction; M when absent. */
+    ec?: EcLevel;
     ink?: 'black' | 'red';
     /** White space the template guarantees outside the box on each side, mm. */
     clear?: { left?: number; right?: number; top?: number; bottom?: number };
   } = {},
 ): PlacedCode {
   const issues: Issue[] = [];
-  const enc = encode(sym, text);
+  const perMm = frame.dotsPerMm;
+  const enc = encode(sym, text, opts.ec);
   if (!enc) {
     issues.push({ id: 'code-encode', severity: 'error', message: `“${text}” cannot be encoded as ${SYMBOLOGY_LABEL[sym]}.` });
     return { op: null, box, moduleMm: 0, issues };
   }
-  const bx = Math.ceil(mmToDots(box.x));
-  const by = Math.ceil(mmToDots(box.y));
-  const bw = Math.floor(mmToDots(box.x + box.w)) - bx;
-  const bh = Math.floor(mmToDots(box.y + box.h)) - by;
+  const bx = Math.ceil(mmToDots(box.x, perMm));
+  const by = Math.ceil(mmToDots(box.y, perMm));
+  const bw = Math.floor(mmToDots(box.x + box.w, perMm)) - bx;
+  const bh = Math.floor(mmToDots(box.y + box.h, perMm)) - by;
   const moduleDots = Math.max(1, Math.min(opts.maxModuleDots ?? 99, Math.floor(enc.linear ? bw / enc.cols : Math.min(bw / enc.cols, bh / enc.rows))));
   const rowDots = enc.linear ? bh : moduleDots;
   const wDots = enc.cols * moduleDots;
@@ -116,7 +126,7 @@ export function placeCode(
     ink: opts.ink ?? 'black',
     name: SYMBOLOGY_LABEL[sym],
   };
-  const moduleMm = dotsToMm(moduleDots);
+  const moduleMm = dotsToMm(moduleDots, perMm);
   const name = SYMBOLOGY_LABEL[sym];
 
   if (wDots > bw || hDots > bh) {
@@ -124,16 +134,16 @@ export function placeCode(
   }
   if (moduleDots < 2) {
     issues.push({ id: 'code-module', severity: 'error', message: `${name} modules are 1 dot wide`, detail: 'Thermal print spreads by about half a dot. Scanners will misread this. Use a larger label, shorter data or Data Matrix.' });
-  } else if (moduleDots < 3) {
-    issues.push({ id: 'code-module', severity: 'warn', message: `${name} modules are 2 dots (${(moduleMm).toFixed(2)} mm)`, detail: 'Readable by handheld scanners, marginal for phone cameras. 3 dots or more is reliable.' });
+  } else if (moduleMm < RELIABLE_MODULE_MM) {
+    issues.push({ id: 'code-module', severity: 'warn', message: `${name} modules are 2 dots (${(moduleMm).toFixed(2)} mm)`, detail: `Readable by handheld scanners, marginal for phone cameras. ${Math.ceil(RELIABLE_MODULE_MM * perMm)} dots or more is reliable.` });
   }
 
   // Quiet zone: white space inside the reserved box plus unprinted label edge where the box touches the frame.
   const q = QUIET[sym] * moduleDots;
   // Unprinted label edge counts too, where the box reaches the printable boundary.
-  const edge = (touches: boolean, extraMm: number) => (touches ? Math.floor(mmToDots(extraMm)) : 0);
+  const edge = (touches: boolean, extraMm: number) => (touches ? Math.floor(mmToDots(extraMm, perMm)) : 0);
   const c = opts.clear ?? {};
-  const extra = (mm?: number) => Math.floor(mmToDots(mm ?? 0));
+  const extra = (mm?: number) => Math.floor(mmToDots(mm ?? 0, perMm));
   const gaps = [
     xDots - bx + edge(bx <= 1, frame.offX) + extra(c.left),
     bx + bw - (xDots + wDots) + edge(bx + bw >= frame.wDots - 1, frame.offX) + extra(c.right),
@@ -154,10 +164,26 @@ export function placeCode(
 
   return {
     op,
-    box: { x: dotsToMm(xDots), y: dotsToMm(yDots), w: dotsToMm(wDots), h: dotsToMm(hDots) },
+    box: { x: dotsToMm(xDots, perMm), y: dotsToMm(yDots, perMm), w: dotsToMm(wDots, perMm), h: dotsToMm(hDots, perMm) },
     moduleMm,
     issues,
   };
+}
+
+/**
+ * The error correction that fills a square of `dots` best: the largest whole
+ * modules first, then the largest symbol, then the most redundancy.
+ */
+export function fillingEcLevel(text: string, dots: number): EcLevel {
+  let best: { ec: EcLevel; module: number; size: number } | undefined;
+  for (const ec of EC_LEVELS) {
+    const e = encode('qr', text, ec);
+    if (!e) continue;
+    const module = Math.floor(dots / e.cols);
+    const size = module * e.cols;
+    if (!best || module > best.module || (module === best.module && size >= best.size)) best = { ec, module, size };
+  }
+  return best?.ec ?? 'M';
 }
 
 /** Footprint in mm of a square 2D code at a given module size, without placing it. */

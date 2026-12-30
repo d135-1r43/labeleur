@@ -1,5 +1,6 @@
 import { CONTINUOUS_FEED_MARGIN_MM, MAX_CONTINUOUS_MM, MIN_CONTINUOUS_MM, type Media, type MediaShape } from './media';
-import { dotsToMm, mmToDots } from './units';
+import type { DrawOp } from './display';
+import { dotsToMm, DPI, mmToDots, snapMm } from './units';
 
 /**
  * The frame is the printable area in reading orientation. Layout happens in
@@ -7,6 +8,8 @@ import { dotsToMm, mmToDots } from './units';
  */
 export interface Frame {
   media: Media;
+  /** The dot grid of the printer this media goes into. */
+  dotsPerMm: number;
   shape: MediaShape;
   /** Printable size in dots, reading orientation. */
   wDots: number;
@@ -36,13 +39,14 @@ export function clampLength(mm: number) {
 }
 
 export function makeFrame({ media, readAlong, lengthMm }: FrameSpec): Frame {
+  const dotsPerMm = (media.dpi ?? DPI) / 25.4;
   const acrossDots = media.printableAcross;
   const acrossPhys = media.widthMm;
   let alongDots: number;
   let alongPhys: number;
   if (media.shape === 'continuous') {
     alongPhys = clampLength(lengthMm);
-    alongDots = Math.round(mmToDots(alongPhys - 2 * CONTINUOUS_FEED_MARGIN_MM));
+    alongDots = Math.round(mmToDots(alongPhys - 2 * (media.feedMarginMm ?? CONTINUOUS_FEED_MARGIN_MM), dotsPerMm));
   } else {
     alongPhys = media.lengthMm!;
     alongDots = media.printableAlong!;
@@ -51,10 +55,11 @@ export function makeFrame({ media, readAlong, lengthMm }: FrameSpec): Frame {
   const hDots = readAlong ? acrossDots : alongDots;
   const physW = readAlong ? alongPhys : acrossPhys;
   const physH = readAlong ? acrossPhys : alongPhys;
-  const wMm = dotsToMm(wDots);
-  const hMm = dotsToMm(hDots);
+  const wMm = dotsToMm(wDots, dotsPerMm);
+  const hMm = dotsToMm(hDots, dotsPerMm);
   return {
     media,
+    dotsPerMm,
     shape: media.shape,
     wDots,
     hDots,
@@ -66,6 +71,15 @@ export function makeFrame({ media, readAlong, lengthMm }: FrameSpec): Frame {
     offY: (physH - hMm) / 2,
     readAlong,
   };
+}
+
+/**
+ * Put baselines on the frame's own dot grid. Text is set on the 300 dpi grid,
+ * so on such media nothing moves.
+ */
+export function snapBaselines(ops: DrawOp[], frame: Frame): DrawOp[] {
+  if (!frame.media.dpi) return ops;
+  return ops.map((op) => (op.t === 'text' ? { ...op, y: snapMm(op.y, frame.dotsPerMm) } : op));
 }
 
 /** For die-cut media, the orientation that reads landscape (wider than tall). */

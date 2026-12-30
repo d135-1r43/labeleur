@@ -4,7 +4,7 @@ import { typeSystemById } from '../engine/fonts';
 import type { Frame } from '../engine/frame';
 import { rasterize, renderVector } from '../engine/render';
 import { measure } from '../engine/text';
-import { DOTS_PER_MM, dotsToMm, fmtMm, mmToPt } from '../engine/units';
+import { dotsToMm, fmtMm, mmToPt } from '../engine/units';
 import { getMeasurer, type Composed } from '../state/compose';
 import { useKindState, useStore, type ViewMode } from '../state/store';
 import { Icon } from './icons';
@@ -66,7 +66,7 @@ const LabelView = memo(function LabelView({
     ctx.clearRect(0, 0, c.width, c.height);
     if (view === 'dots' && raster) {
       // Below one device pixel per dot, nearest-neighbour would drop dots; smooth instead.
-      ctx.imageSmoothingEnabled = (scale * dpr) / DOTS_PER_MM < 1;
+      ctx.imageSmoothingEnabled = (scale * dpr) / frame.dotsPerMm < 1;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(raster, 0, 0, c.width, c.height);
     } else {
@@ -194,6 +194,7 @@ const DOT_PX = 6;
 
 function describe(ops: DrawOp[], x: number, y: number, frame: Frame): { title: string; detail: string } {
   const m = getMeasurer();
+  const perMm = frame.dotsPerMm;
   for (let i = ops.length - 1; i >= 0; i--) {
     const op = ops[i];
     if (op.t === 'text') {
@@ -208,18 +209,18 @@ function describe(ops: DrawOp[], x: number, y: number, frame: Frame): { title: s
         };
       }
     } else if (op.t === 'matrix') {
-      const x0 = dotsToMm(op.xDots);
-      const y0 = dotsToMm(op.yDots);
-      if (x >= x0 && x <= x0 + dotsToMm(op.cols * op.moduleDots) && y >= y0 && y <= y0 + dotsToMm(op.rows * op.rowDots)) {
+      const x0 = dotsToMm(op.xDots, perMm);
+      const y0 = dotsToMm(op.yDots, perMm);
+      if (x >= x0 && x <= x0 + dotsToMm(op.cols * op.moduleDots, perMm) && y >= y0 && y <= y0 + dotsToMm(op.rows * op.rowDots, perMm)) {
         return {
           title: `${op.name ?? 'Barcode'} · ${op.rows > 1 ? `${op.cols} × ${op.rows} modules` : `${op.cols} modules`}`,
-          detail: `${op.moduleDots} dots per module (${dotsToMm(op.moduleDots).toFixed(3)} mm), on the dot grid`,
+          detail: `${op.moduleDots} dots per module (${dotsToMm(op.moduleDots, perMm).toFixed(3)} mm), on the dot grid`,
         };
       }
     }
   }
   const inside = x >= 0 && y >= 0 && x <= frame.wMm && y <= frame.hMm;
-  return inside ? { title: 'Paper', detail: '300 dpi · 1 dot = 0.085 mm' } : { title: 'Margin', detail: 'The print head cannot reach here' };
+  return inside ? { title: 'Paper', detail: `${Math.round(perMm * 25.4)} dpi · 1 dot = ${dotsToMm(1, perMm).toFixed(3)} mm` } : { title: 'Margin', detail: 'The print head cannot reach here' };
 }
 
 function Loupe({ hover, raster, frame, ops }: { hover: Hover; raster: HTMLCanvasElement; frame: Frame; ops: DrawOp[] }) {
@@ -235,8 +236,8 @@ function Loupe({ hover, raster, frame, ops }: { hover: Hover; raster: HTMLCanvas
     ctx.fillStyle = '#fdfdfb';
     ctx.fillRect(0, 0, LOUPE, LOUPE);
     const n = Math.ceil(LOUPE / DOT_PX);
-    const cx = Math.floor(hover.x * DOTS_PER_MM) - Math.floor(n / 2);
-    const cy = Math.floor(hover.y * DOTS_PER_MM) - Math.floor(n / 2);
+    const cx = Math.floor(hover.x * frame.dotsPerMm) - Math.floor(n / 2);
+    const cy = Math.floor(hover.y * frame.dotsPerMm) - Math.floor(n / 2);
     const d = pixels.data;
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -272,7 +273,7 @@ function Loupe({ hover, raster, frame, ops }: { hover: Hover; raster: HTMLCanvas
     ctx.strokeStyle = '#1f47d6';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(mid + 0.75, mid + 0.75, DOT_PX - 1.5, DOT_PX - 1.5);
-  }, [hover, pixels]);
+  }, [hover, pixels, frame]);
   const spec = describe(ops, hover.x, hover.y, frame);
   const left = Math.min(hover.clientX + 24, window.innerWidth - LOUPE - 12);
   const top = Math.max(12, hover.clientY - LOUPE - 60);

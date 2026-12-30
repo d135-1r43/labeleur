@@ -2,7 +2,6 @@ import type { Box as BoxRecord } from '../../db/types';
 import { placeCode } from '../../engine/barcode';
 import { placeBitmap } from '../../engine/bitmap';
 import type { DrawOp, Issue, TextOp } from '../../engine/display';
-import { CONTINUOUS_FEED_MARGIN_MM } from '../../engine/media';
 import { breakParagraph, fitStack, fitText, measure, setLine, sizeForCapHeight, type Box, type StackLine, type TextStyle } from '../../engine/text';
 import { typeset } from '../../engine/typeset';
 import { dotsToMm, mmToPt, ptToMm, snapMm } from '../../engine/units';
@@ -19,6 +18,8 @@ export interface ContentsOptions {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const COLUMN_MIN_MM = 24;
+/** The code back to Labeleur gets no coarser than this: 8 dots at 300 dpi. */
+const CODE_MODULE_MM = 0.68;
 /** The size the list is set at when tape length is chosen to fit it. */
 const LIST_COMFORT_PT = 10;
 const LIST_LEADING = 1.32;
@@ -163,7 +164,7 @@ export const contentsKind: KindDef<BoxRecord, ContentsOptions> = {
 
     const rule = (x1: number, y1: number, x2: number, y2: number) => ops.push({ t: 'line', x1, y1, x2, y2, dots: 2, ink: 'black' });
     const qrCode = (box: Box, align: 'start' | 'center' | 'end', valign: 'start' | 'center' | 'end') => {
-      const code = placeCode('qr', link, box, frame, { align, valign, maxModuleDots: 8 });
+      const code = placeCode('qr', link, box, frame, { align, valign, maxModuleDots: Math.round(CODE_MODULE_MM * frame.dotsPerMm) });
       if (code.op) ops.push(code.op);
       issues.push(...code.issues);
       return code;
@@ -226,10 +227,10 @@ export const contentsKind: KindDef<BoxRecord, ContentsOptions> = {
         bottom = code.box.y - Math.max(1.5, pad * 0.6);
       }
       if (logo) {
-        const op = placeBitmap(logo, { x: side.x, y: top, w: side.w, h: Math.min(side.w * 0.45, (bottom - top) * 0.4) }, { valign: 'start' });
+        const op = placeBitmap(logo, { x: side.x, y: top, w: side.w, h: Math.min(side.w * 0.45, (bottom - top) * 0.4) }, frame.dotsPerMm, { valign: 'start' });
         if (op) {
           ops.push(op);
-          top = dotsToMm(op.yDots + op.rows) + Math.max(1.5, pad * 0.6);
+          top = dotsToMm(op.yDots + op.rows, frame.dotsPerMm) + Math.max(1.5, pad * 0.6);
         }
       }
       if (hasOwner && bottom - top > 6) ops.push(...ownerBlock(env, { x: side.x, y: top, w: side.w, h: bottom - top }, 9, 'center', 'middle'));
@@ -250,10 +251,10 @@ export const contentsKind: KindDef<BoxRecord, ContentsOptions> = {
 
     if (logo && !sideW) {
       // Portrait: the logo heads the label on a row of its own; the band below keeps its width for the address.
-      const op = placeBitmap(logo, { x: main.x, y: main.y, w: main.w * 0.6, h: clamp(main.h * 0.1, 5, 11) }, { align: 'start', valign: 'start' });
+      const op = placeBitmap(logo, { x: main.x, y: main.y, w: main.w * 0.6, h: clamp(main.h * 0.1, 5, 11) }, frame.dotsPerMm, { align: 'start', valign: 'start' });
       if (op) {
         ops.push(op);
-        const below = dotsToMm(op.yDots + op.rows) + Math.max(2, pad);
+        const below = dotsToMm(op.yDots + op.rows, frame.dotsPerMm) + Math.max(2, pad);
         main.h -= below - main.y;
         main.y = below;
       }
@@ -274,8 +275,8 @@ export const contentsKind: KindDef<BoxRecord, ContentsOptions> = {
       const colW = Math.max(COLUMN_MIN_MM, ...items.map((t) => measure(m, `${BULLET}\u2002${t}`, style, sizeMm)));
       const gap = 3;
       const mainW = Math.max(cols * colW + (cols - 1) * gap, b.title ? measure(m, b.title, { font: ts.roles.strong }, ptToMm(clamp(mmToPt(headH) * 0.48, 8, 26))) + 20 : 0);
-      preferred = Math.ceil(mainW + (sideW ? sideW + 2 * pad : 0) + 2 * pad + 2 * CONTINUOUS_FEED_MARGIN_MM + 0.5);
+      preferred = Math.ceil(mainW + (sideW ? sideW + 2 * pad : 0) + 2 * pad + 2 * frame.offX + 0.5);
     }
-    return { ops, issues, preferredLengthMm: preferred ? snapMm(preferred) : undefined };
+    return { ops, issues, preferredLengthMm: preferred ? snapMm(preferred, frame.dotsPerMm) : undefined };
   },
 };

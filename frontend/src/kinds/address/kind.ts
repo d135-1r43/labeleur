@@ -50,7 +50,7 @@ export const addressKind: KindDef<Contact, AddressOptions> = {
       // The rule matches the stem weight of the type above it: about 2 dots at 6 pt.
       const ruleY = fit.lastBaseline + ptToMm(fit.sizePt) * 0.32;
       ops.push({ t: 'line', x1: inner.x, y1: ruleY, x2: inner.x + Math.min(fit.maxWidth, inner.w), y2: ruleY, dots: 2, ink: 'black' });
-      top = ruleY + dotsToMm(2) + ptToMm(fit.sizePt) * 1.25;
+      top = ruleY + dotsToMm(2, frame.dotsPerMm) + ptToMm(fit.sizePt) * 1.25;
     }
 
     if (o.endorsement.trim()) {

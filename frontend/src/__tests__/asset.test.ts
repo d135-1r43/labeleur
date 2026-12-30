@@ -5,7 +5,7 @@ import { typeSystemById } from '../engine/fonts';
 import { makeFrame } from '../engine/frame';
 import { mediaById } from '../engine/media';
 import { assetKind, printedAttributes } from '../kinds/asset/kind';
-import { dotsToMm } from '../engine/units';
+import { DOTS_PER_MM, dotsToMm } from '../engine/units';
 
 // Monospaced fake: every glyph is 0.5 em.
 const m: Measurer = {
@@ -66,9 +66,9 @@ describe('asset tag layout', () => {
     const { ops } = assetKind.layout(item, assetKind.defaultOptions, env);
     const code = ops.find((op) => op.t === 'matrix');
     if (code?.t !== 'matrix') throw new Error('no code');
-    const codeRight = dotsToMm(code.xDots + code.cols * code.moduleDots);
-    const codeBottom = dotsToMm(code.yDots + code.rows * code.moduleDots);
-    expect(dotsToMm(code.yDots)).toBeLessThan(4);
+    const codeRight = dotsToMm(code.xDots + code.cols * code.moduleDots, DOTS_PER_MM);
+    const codeBottom = dotsToMm(code.yDots + code.rows * code.moduleDots, DOTS_PER_MM);
+    expect(dotsToMm(code.yDots, DOTS_PER_MM)).toBeLessThan(4);
     const tag = ops.find((op) => 'text' in op && op.text === 'DRV-');
     expect(tag && 'x' in tag && tag.x).toBeLessThan(codeRight);
     expect(tag && 'y' in tag && tag.y).toBeGreaterThan(codeBottom);
@@ -122,5 +122,44 @@ describe('asset name', () => {
     const { ops, issues } = assetKind.layout(rec, { ...assetKind.defaultOptions, attributes: ['Size'] }, env);
     expect(ops.flatMap((op) => ('text' in op ? [op.text] : [])).join(' ')).toMatch(/Backup/);
     expect(issues.map((i) => i.id)).not.toContain('asset-name');
+  });
+});
+
+describe('asset tag on 12 mm tape', () => {
+  const strip = (lengthMm: number, uri = 'https://labeleur.com/r/inventory/0b8f6c1e-6f0e-4d43-9d6e-0a4a3a1b2c3d') => {
+    const frame = makeFrame({ media: mediaById('TZe-231'), readAlong: true, lengthMm });
+    const env = { m, frame, ts: typeSystemById('plex'), locale: 'en' as const, org: { name: 'Acme', address: {} } as never, now: new Date(), appUrl: 'https://labeleur.test' };
+    return { frame, ...assetKind.layout({ ...item, uri }, assetKind.defaultOptions, env) };
+  };
+  const natural = strip(80).preferredLengthMm!;
+
+  it.each(['https://inv.example/1', undefined])('fills the height with a QR code of 2-dot modules or more (%s)', (uri) => {
+    const { ops, issues, frame } = strip(natural, uri);
+    const code = ops.find((op) => op.t === 'matrix');
+    if (code?.t !== 'matrix') throw new Error('no code');
+    expect(code.moduleDots).toBeGreaterThanOrEqual(2);
+    expect(code.rows * code.moduleDots).toBeGreaterThan(frame.hDots * 0.8);
+    expect(code.yDots + code.rows * code.moduleDots).toBeLessThanOrEqual(frame.hDots);
+    expect(issues.filter((i) => i.severity !== 'info')).toEqual([]);
+  });
+
+  it('stacks name over serial and sets the tag beside them at full height', () => {
+    const { ops, frame } = strip(natural);
+    const t = (s: string) => {
+      const op = ops.find((x) => x.t === 'text' && x.text.includes(s));
+      if (op?.t !== 'text') throw new Error(`no ${s}`);
+      return op;
+    };
+    const [name, serial, tag] = [t('Backup'), t('S/N'), t('DRV-001')];
+    expect(name.x).toBeCloseTo(serial.x, 1);
+    expect(name.y).toBeLessThan(serial.y);
+    expect(tag.x).toBeGreaterThan(serial.x + serial.text.length * 0.5 * serial.sizeMm);
+    expect(tag.sizeMm * 0.7).toBeGreaterThan(frame.hMm * 0.9);
+    expect(tag.x + tag.text.length * (0.5 + tag.tracking) * tag.sizeMm).toBeLessThanOrEqual(frame.wMm + 0.01);
+  });
+
+  it('shrinks the tag when the label is cut shorter', () => {
+    const size = (mm: number) => strip(mm).ops.flatMap((op) => (op.t === 'text' && op.text === 'DRV-001' ? [op.sizeMm] : []))[0];
+    expect(size(natural - 15)).toBeLessThan(size(natural));
   });
 });

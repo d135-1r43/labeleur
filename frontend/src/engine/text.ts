@@ -2,7 +2,7 @@ import type { FontRef, Ink, TextOp } from './display';
 import type { Measurer } from './fonts';
 import { syllables } from './hyphenate';
 import { upper, type TypeLocale } from './typeset';
-import { mmToPt, ptToMm, snapMm } from './units';
+import { DOTS_PER_MM, mmToPt, ptToMm, snapMm } from './units';
 
 export interface Box {
   x: number;
@@ -341,7 +341,7 @@ function place(m: Measurer, lines: SetLine[], p: FitParams, sizePt: number, over
   const ops: TextOp[] = [];
   let maxWidth = 0;
   lines.forEach((line, i) => {
-    const y = snapMm(top + cap + i * leading);
+    const y = snapMm(top + cap + i * leading, DOTS_PER_MM);
     let x = p.box.x;
     const align = p.align ?? 'left';
     // Align ink, not advance boxes: remove side bearings at the aligned edge.
@@ -392,7 +392,7 @@ export function setLine(
   if (align === 'left') px -= ink.left * sizeMm;
   else if (align === 'right') px -= width - (m.width(t, style.font) - ink.right) * sizeMm;
   else px -= width / 2;
-  return { t: 'text', x: px, y: snapMm(baseline), text: t, font: style.font, sizeMm, tracking: trackingOf(style, sizeMm), ink: style.ink ?? 'black', width };
+  return { t: 'text', x: px, y: snapMm(baseline, DOTS_PER_MM), text: t, font: style.font, sizeMm, tracking: trackingOf(style, sizeMm), ink: style.ink ?? 'black', width };
 }
 
 export const capHeightMm = (m: Measurer, font: FontRef, sizePt: number) => m.metrics(font).cap * ptToMm(sizePt);

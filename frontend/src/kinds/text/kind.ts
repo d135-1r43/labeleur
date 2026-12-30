@@ -1,4 +1,3 @@
-import { CONTINUOUS_FEED_MARGIN_MM } from '../../engine/media';
 import type { DrawOp, Issue } from '../../engine/display';
 import { fitText, measure, sizeForCapHeight, type TextStyle } from '../../engine/text';
 import { typeset } from '../../engine/typeset';
@@ -18,7 +17,7 @@ export const textKind: KindDef<Sign, TextOptions> = {
   name: 'Sign',
   tagline: 'Free text, set with optimal line breaks',
   defaultMedia: 'DK-22205',
-  media: ['DK-22205', 'DK-22251', 'DK-22210', 'DK-11202', 'DK-22212'],
+  media: ['DK-22205', 'DK-22251', 'DK-22210', 'DK-22214', 'DK-11202', 'DK-22212', 'TZe-231', 'TZe-251'],
   defaultTypeSystem: 'plex',
   defaultOptions: { align: 'left', caps: false },
   entity: 'signs',
@@ -58,7 +57,7 @@ export const textKind: KindDef<Sign, TextOptions> = {
       // Centre heading and second line as one group, a touch above the middle.
       if (subtitle) {
         const spare = fit.firstBaseline - m.metrics(titleStyle.font).cap * ptToMm(fit.sizePt) - inner.y;
-        const shift = snapMm(spare * 0.46);
+        const shift = snapMm(spare * 0.46, frame.dotsPerMm);
         for (const op of ops) if (op.t === 'text') op.y -= shift;
         for (const op of fit.ops) op.y -= shift;
       }
@@ -73,7 +72,7 @@ export const textKind: KindDef<Sign, TextOptions> = {
       const pt = Math.min(96, sizeForCapHeight(m, titleStyle.font, capTarget));
       const tw = measure(m, o.caps ? title.toLocaleUpperCase() : title, titleStyle, ptToMm(pt));
       const sw = subtitle ? measure(m, subtitle, subStyle, ptToMm(clamp(H * 0.2, 6, 14))) : 0;
-      preferred = Math.ceil(Math.max(tw, sw) + 2 * pad + 2 * CONTINUOUS_FEED_MARGIN_MM + 0.5);
+      preferred = Math.ceil(Math.max(tw, sw) + 2 * pad + 2 * frame.offX + 0.5);
     }
     return { ops, issues, preferredLengthMm: preferred };
   },
