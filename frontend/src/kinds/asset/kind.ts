@@ -77,9 +77,9 @@ export function assetPayload(item: InventoryItem, o: AssetOptions, appUrl: strin
 /** Module size of the code beside the text: comfortably above what phone cameras resolve at arm's length. */
 const SIDE_MODULE_MM = 0.42;
 
-/** Tape narrower than this, printable, is set as a strip once it is this many times longer than high. */
-const STRIP_BELOW_MM = 12;
-const STRIP_RATIO = 5;
+/** Tape narrower than this, printable, is set as a strip from this printable length on: 12 and 24 mm tape. */
+const STRIP_BELOW_MM = 20;
+const STRIP_FROM_MM = 48;
 
 /**
  * Narrow tape: everything side by side at full height. The code, then name
@@ -87,7 +87,7 @@ const STRIP_RATIO = 5;
  * so the label asks for the length it needs.
  */
 function stripLayout(item: InventoryItem, o: AssetOptions, env: LayoutEnv): LabelLayout {
-  const { m, frame, ts, locale } = env;
+  const { m, frame, ts, locale, org } = env;
   const { wMm: W, hMm: H } = frame;
   const payload = assetPayload(item, o, env.appUrl);
   const issues: Issue[] = [];
@@ -112,8 +112,9 @@ function stripLayout(item: InventoryItem, o: AssetOptions, env: LayoutEnv): Labe
   const tagW = measure(m, item.assetTag, tagStyle, ptToMm(tagPt));
 
   const small: TextStyle = { font: ts.roles.text, optical: true };
-  const smallPt = Math.max(ts.minPt, mmToPt(H * 0.28));
-  const namePt = mmToPt(H * 0.34);
+  // On 24 mm tape the column stays at reading size, so the extra height does not cost length twice.
+  const smallPt = clamp(mmToPt(H * 0.28), ts.minPt, 11);
+  const namePt = Math.min(mmToPt(H * 0.34), 16);
   const nameStyle: TextStyle = { font: ts.roles.strong, optical: true, leading: 1.12 };
   const name = typeset(item.name, locale);
   const lines = [
@@ -144,6 +145,8 @@ function stripLayout(item: InventoryItem, o: AssetOptions, env: LayoutEnv): Labe
     ops.push(...fit.ops);
     if (fit.overflow) issues.push({ id: 'asset-name', severity: 'warn', message: 'Asset name is shortened', detail: `“${item.name}” is too long for this label.` });
   }
+
+  if ((o.logo && org.logo) || (o.ownerLine && org.name)) issues.push({ id: 'asset-strip', severity: 'info', message: 'Ownership line and logo are not printed on this tape', detail: 'The height goes to the code, the name and the tag.' });
 
   const tagX = colX + colW + gap;
   const tag = fitText(m, { text: item.assetTag, box: { x: tagX, y: top, w: W - tagX, h: tagH + 0.01 }, style: tagStyle, maxPt: tagPt, minPt: 5, wrap: false, maxLines: 1, valign: 'middle' });
@@ -180,7 +183,7 @@ export const assetKind: KindDef<InventoryItem, AssetOptions> = {
       oy = (H - side) / 2;
       W = H = side;
     }
-    if (frame.shape === 'continuous' && H < STRIP_BELOW_MM && W / H >= STRIP_RATIO) return stripLayout(item, o, env);
+    if (frame.shape === 'continuous' && H < STRIP_BELOW_MM && W >= STRIP_FROM_MM) return stripLayout(item, o, env);
     let k = clamp(H / 25.9, 0.55, 2.2);
     const pad = frame.shape === 'round' ? 0.3 : clamp(Math.min(W, H) * 0.075, 1, 3.5);
     const payload = assetPayload(item, o, env.appUrl);

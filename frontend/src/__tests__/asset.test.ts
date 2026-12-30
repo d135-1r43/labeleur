@@ -125,12 +125,13 @@ describe('asset name', () => {
   });
 });
 
-describe('asset tag on 12 mm tape', () => {
+describe.each(['TZe-231', 'TZe-251'])('asset tag on narrow tape (%s)', (mediaId) => {
   const strip = (lengthMm: number, uri = 'https://labeleur.com/r/inventory/0b8f6c1e-6f0e-4d43-9d6e-0a4a3a1b2c3d') => {
-    const frame = makeFrame({ media: mediaById('TZe-231'), readAlong: true, lengthMm });
+    const frame = makeFrame({ media: mediaById(mediaId), readAlong: true, lengthMm });
     const env = { m, frame, ts: typeSystemById('plex'), locale: 'en' as const, org: { name: 'Acme', address: {} } as never, now: new Date(), appUrl: 'https://labeleur.test' };
     return { frame, ...assetKind.layout({ ...item, uri }, assetKind.defaultOptions, env) };
   };
+  // From the length the command line starts with.
   const natural = strip(80).preferredLengthMm!;
 
   it.each(['https://inv.example/1', undefined])('fills the height with a QR code of 2-dot modules or more (%s)', (uri) => {
